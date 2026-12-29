@@ -54,6 +54,18 @@ export const routes: Routes = [
     canActivate: [guestGuard],
     data: { hideChrome: true, mode: 'register' }
   },
+  {
+    path: 'verify-email',
+    loadComponent: () => import('./features/auth/auth/auth.component').then(m => m.AuthComponent),
+    canActivate: [guestGuard],
+    data: { hideChrome: true, mode: 'verify' }
+  },
+  {
+    path: 'forgot-password',
+    loadComponent: () => import('./features/auth/auth/auth.component').then(m => m.AuthComponent),
+    canActivate: [guestGuard],
+    data: { hideChrome: true, mode: 'forgot' }
+  },
     {
         path:'checkout',
         loadComponent: () =>
