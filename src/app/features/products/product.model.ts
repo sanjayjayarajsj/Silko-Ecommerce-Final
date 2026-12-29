@@ -35,9 +35,14 @@ export interface Product {
   description: string;
   stock: number;
   specs?: ProductSpecs;
+  specifications?: { name: string; value: string }[];
+  isFeatured?: boolean;
 
   // Kept up to date by the server from the real customer reviews.
   // Missing = no reviews yet.
   ratingAverage?: number;
   ratingCount?: number;
+    // Soft delete: product stays in db.json but is hidden from the shop.
+  isDeleted?: boolean;
+  deletedAt?: string;
 }

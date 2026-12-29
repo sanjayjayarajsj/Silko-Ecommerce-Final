@@ -1,16 +1,17 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { toSignal, toObservable, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CurrencyPipe, DatePipe, ViewportScroller } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Meta, Title } from '@angular/platform-browser';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Store } from '@ngrx/store';
-import { take } from 'rxjs';
-import { SPEC_FIELDS } from '../product.model';
-import { Review } from '../review.model';
+import { take, catchError, map, of, startWith, switchMap } from 'rxjs';
+import { Product } from '../product.model';
+import { ProductService } from '../product.service';
+import { apiErrorMessage } from '../../../core/models/api-response';
 import { ReviewService } from '../review.service';
 import { loadProducts } from '../../../store/products/products.actions';
-import { selectProducts, selectLoading, selectError } from '../../../store/products/products.selectors';
+import { selectProducts } from '../../../store/products/products.selectors';
 import { addToCart } from '../../../store/cart/cart.actions';
 import { selectCartItems } from '../../../store/cart/cart.selectors';
 import { MAX_PRODUCTS_IN_CART } from '../../../store/cart/cart.state';
@@ -41,6 +42,8 @@ export class ProductDetailsComponent {
   private title = inject(Title);
   private meta = inject(Meta);
   private reviewService = inject(ReviewService);
+  private productService = inject(ProductService);
+  private destroyRef = inject(DestroyRef);
   private scroller = inject(ViewportScroller);
 
   handleImageError = handleImageError;
@@ -58,22 +61,26 @@ export class ProductDetailsComponent {
 
   // ---------- data from the store ----------
   private allProducts = this.store.selectSignal(selectProducts);
-  private loading = this.store.selectSignal(selectLoading);
-  private error = this.store.selectSignal(selectError);
   private cartItems = this.store.selectSignal(selectCartItems);
   private wishlistItems = this.store.selectSignal(selectWishlistItems);
 
-  readonly product = computed(() => {
-    const id = this.productId();
-    return id === null ? undefined : this.allProducts().find(product => product.id === id);
-  });
-
-  // The three situations when there is no product to show yet
-  readonly notFound = computed(
-    () => !this.product() && (this.productId() === null || (!this.loading() && !this.error()))
-  );
-  readonly showError = computed(() => !this.product() && !!this.error() && this.productId() !== null);
-  readonly showSkeleton = computed(() => !this.product() && !this.notFound() && !this.showError());
+  private reloadDetail = signal(0);
+  private detailRequest = computed(() => ({ id: this.productId(), reload: this.reloadDetail() }));
+  private emptyDetail = { product: undefined as Product | undefined, status: 'loading' };
+  private detail = toSignal(toObservable(this.detailRequest).pipe(
+    switchMap(({ id }) => id === null
+      ? of({ product: undefined, status: 'not-found' })
+      : this.productService.getProduct(id).pipe(
+        map(product => ({ product, status: 'ready' })),
+        catchError((error: HttpErrorResponse) => of({ product: undefined,
+          status: error.status === 404 ? 'not-found' : 'error' })),
+        startWith(this.emptyDetail)
+      ))
+  ), { initialValue: this.emptyDetail });
+  readonly product = computed(() => this.detail().product);
+  readonly notFound = computed(() => this.detail().status === 'not-found');
+  readonly showError = computed(() => this.detail().status === 'error');
+  readonly showSkeleton = computed(() => this.detail().status === 'loading');
 
   readonly similarProducts = computed(() => {
     const current = this.product();
@@ -102,53 +109,51 @@ export class ProductDetailsComponent {
       { label: 'Brand', value: current.brand },
       { label: 'Style', value: current.category }
     ];
-    for (const field of SPEC_FIELDS) {
-      const value = current.specs?.[field.key]?.trim();
-      if (value) rows.push({ label: field.label, value });
+    for (const specification of current.specifications ?? []) {
+      rows.push({ label: specification.name, value: specification.value });
     }
     return rows;
   });
 
-  // Real rating, kept up to date by the server from the customer reviews.
-  readonly rating = computed(() => this.product()?.ratingAverage ?? 0);
-  readonly reviewCount = computed(() => this.product()?.ratingCount ?? 0);
-
-  // ---------- customer reviews ----------
-  readonly reviews = signal<Review[]>([]);
-  readonly reviewsLoaded = signal(false);
-  readonly reviewsFailed = signal(false);
-  readonly visibleReviews = signal(5);
-
-  readonly currentUserId = this.authService.getUserId();
+  // Reviews use their own API: the product DTO has no rating or reviewer identity.
   readonly loggedIn = this.authService.isLoggedIn();
-
-  readonly myReview = computed(() =>
-    this.currentUserId === null ? undefined : this.reviews().find(review => review.userId === this.currentUserId)
-  );
-  readonly shownReviews = computed(() => this.reviews().slice(0, this.visibleReviews()));
-
-  // Summary built from the list itself, so it always matches the reviews shown
-  readonly summaryAverage = computed(() => {
-    const list = this.reviews();
-    return list.length ? list.reduce((sum, review) => sum + review.rating, 0) / list.length : 0;
+  private reviewPageNumber = signal(1);
+  private reloadReviews = signal(0);
+  private reviewRequest = computed(() => ({
+    id: this.productId(), page: this.reviewPageNumber(), reload: this.reloadReviews()
+  }));
+  private emptyReviews = { page: null as import('../review.service').ReviewPage | null, loading: true, failed: false };
+  private reviewResult = toSignal(toObservable(this.reviewRequest).pipe(
+    switchMap(({ id, page }) => id === null ? of({ ...this.emptyReviews, loading: false })
+      : this.reviewService.getReviewPage(id, page).pipe(
+        map(result => ({ page: result, loading: false, failed: false })),
+        catchError(() => of({ page: null, loading: false, failed: true })),
+        startWith(this.emptyReviews)
+      ))
+  ), { initialValue: this.emptyReviews });
+  readonly reviewsLoaded = computed(() => !this.reviewResult().loading);
+  readonly reviewsFailed = computed(() => this.reviewResult().failed);
+  readonly reviews = computed(() => this.reviewResult().page?.items ?? []);
+  readonly reviewCount = computed(() => this.reviewResult().page?.totalCount ?? 0);
+  readonly rating = computed(() => this.reviewResult().page?.averageRating ?? 0);
+  readonly reviewPage = computed(() => this.reviewResult().page?.page ?? 1);
+  readonly moreReviews = computed(() => {
+    const result = this.reviewResult().page;
+    return !!result && result.page * result.pageSize < result.totalCount;
   });
-  readonly distribution = computed(() => {
-    const list = this.reviews();
-    return [5, 4, 3, 2, 1].map(stars => {
-      const count = list.filter(review => review.rating === stars).length;
-      return { stars, count, percent: list.length ? Math.round((count / list.length) * 100) : 0 };
-    });
-  });
-
-  // the write / edit form
+  readonly eligibility = toSignal(toObservable(this.productId).pipe(
+    switchMap(id => id !== null && this.authService.getRole() === 'user'
+      ? this.reviewService.canReview(id).pipe(
+        map(allowed => allowed ? 'eligible' : 'ineligible'),
+        catchError(() => of('error')), startWith('loading')
+      ) : of('ineligible'))
+  ), { initialValue: 'loading' });
   readonly draftRating = signal(0);
-  readonly draftTitle = signal('');
   readonly draftComment = signal('');
-  readonly editing = signal(false);
   readonly submitting = signal(false);
   readonly formError = signal('');
-  readonly pendingDelete = signal<Review | null>(null);
-  readonly showForm = computed(() => this.reviewsLoaded() && this.loggedIn && (!this.myReview() || this.editing()));
+  readonly pendingDelete = signal(false);
+  readonly showForm = computed(() => this.eligibility() === 'eligible');
 
   // ---------- image gallery + hover zoom ----------
   private pickedImage = signal<string | null>(null);
@@ -173,17 +178,17 @@ export class ProductDetailsComponent {
       });
     });
 
-    // A different product: load its reviews and clear any half-written review.
+    // Reset page and draft when navigating to another product.
     effect(() => {
-      const id = this.productId();
+      this.productId();
       untracked(() => {
+        this.reviewPageNumber.set(1);
         this.draftRating.set(0);
-        this.draftTitle.set('');
         this.draftComment.set('');
-        this.editing.set(false);
         this.formError.set('');
-        this.visibleReviews.set(5);
-        if (id !== null) this.loadReviews(id);
+        this.pendingDelete.set(false);
+        this.submitting.set(false);
+        this.scrolledToReviews = false;
       });
     });
       // A link like /products/5#reviews: the reviews are drawn a moment after the page
@@ -228,6 +233,8 @@ export class ProductDetailsComponent {
   }
 
   retry() {
+    this.reloadDetail.update(value => value + 1);
+    this.reloadReviews.update(value => value + 1);
     this.store.dispatch(loadProducts());
   }
 
@@ -300,24 +307,6 @@ export class ProductDetailsComponent {
   }
 
   // ---------- reviews ----------
-  private loadReviews(productId: number) {
-    this.reviewsLoaded.set(false);
-    this.reviewsFailed.set(false);
-    this.reviewService.getReviews(productId).subscribe({
-      next: reviews => {
-        if (this.productId() !== productId) return; // the person already moved on
-        this.reviews.set(reviews);
-        this.reviewsLoaded.set(true);
-      },
-      error: () => {
-        if (this.productId() !== productId) return;
-        this.reviews.set([]);
-        this.reviewsFailed.set(true);
-        this.reviewsLoaded.set(true);
-      }
-    });
-  }
-
   starsOf(rating: number): boolean[] {
     return this.ratingStars.map(star => star <= Math.round(rating));
   }
@@ -331,92 +320,62 @@ export class ProductDetailsComponent {
     this.formError.set('');
   }
 
-  startEdit() {
-    const mine = this.myReview();
-    if (!mine) return;
-    this.draftRating.set(mine.rating);
-    this.draftTitle.set(mine.title ?? '');
-    this.draftComment.set(mine.comment);
-    this.formError.set('');
-    this.editing.set(true);
-  }
-
-  cancelEdit() {
-    this.editing.set(false);
-    this.formError.set('');
-  }
-
   submitReview() {
-    const current = this.product();
-    if (!current || this.submitting()) return;
-
+    const id = this.productId();
+    if (id === null || !this.showForm() || this.submitting()) return;
     if (this.draftRating() < 1) {
       this.formError.set('Please choose a star rating.');
       return;
     }
-    if (this.draftComment().trim().length < 5) {
-      this.formError.set('Please write a few words about the watch (at least 5 characters).');
-      return;
-    }
-
-    const input = {
-      rating: this.draftRating(),
-      title: this.draftTitle().trim(),
-      comment: this.draftComment().trim()
-    };
-    const mine = this.myReview();
-    const request = this.editing() && mine
-      ? this.reviewService.updateReview(mine.id, input)
-      : this.reviewService.addReview(current.id, input);
 
     this.submitting.set(true);
     this.formError.set('');
-
-    request.subscribe({
+    this.reviewService.saveMyReview(id, {
+      rating: this.draftRating(), comment: this.draftComment().trim()
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
-        const wasEditing = this.editing();
+        if (this.productId() !== id) return;
         this.submitting.set(false);
-        this.editing.set(false);
         this.draftRating.set(0);
-        this.draftTitle.set('');
         this.draftComment.set('');
-        this.toast.show(wasEditing ? 'Review updated' : 'Thank you for your review');
-        this.afterReviewChange(current.id);
+        this.toast.show('Your review was saved.');
+        this.afterReviewChange();
       },
-      error: (error: HttpErrorResponse) => {
+      error: error => {
+        if (this.productId() !== id) return;
         this.submitting.set(false);
-        this.formError.set(error.error?.message ?? 'Could not save your review. Please try again.');
-        if (error.status === 409) this.loadReviews(current.id); // already reviewed: show it
+        this.formError.set(apiErrorMessage(error));
       }
     });
   }
 
-  askDelete(review: Review) {
-    this.pendingDelete.set(review);
-  }
-
   confirmDelete() {
-    const review = this.pendingDelete();
-    const current = this.product();
-    this.pendingDelete.set(null);
-    if (!review || !current) return;
-
-    this.reviewService.deleteReview(review.id).subscribe({
+    const id = this.productId();
+    this.pendingDelete.set(false);
+    if (id === null || this.submitting() || !this.showForm()) return;
+    this.submitting.set(true);
+    this.formError.set('');
+    this.reviewService.deleteMyReview(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
-        this.toast.show('Review deleted');
-        this.afterReviewChange(current.id);
+        if (this.productId() !== id) return;
+        this.submitting.set(false);
+        this.toast.show('Your review was deleted.');
+        this.afterReviewChange();
       },
-      error: () => this.toast.show('Could not delete the review. Please try again.')
+      error: error => {
+        if (this.productId() !== id) return;
+        this.submitting.set(false);
+        this.formError.set(apiErrorMessage(error));
+      }
     });
   }
 
-  // Reload the list, and the product list so the average and count are fresh
-  private afterReviewChange(productId: number) {
-    this.loadReviews(productId);
-    this.store.dispatch(loadProducts());
+  private afterReviewChange() {
+    this.reviewPageNumber.set(1);
+    this.reloadReviews.update(value => value + 1);
   }
 
-  showMoreReviews() {
-    this.visibleReviews.update(count => count + 5);
+  goToReviewPage(page: number) {
+    if (page >= 1) this.reviewPageNumber.set(page);
   }
 }

@@ -1,21 +1,21 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { toSignal, toObservable } from '@angular/core/rxjs-interop';
 import { ViewportScroller } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Store } from '@ngrx/store';
 import { loadProducts } from '../../../store/products/products.actions';
-import { selectProducts, selectLoading, selectError } from '../../../store/products/products.selectors';
+import { selectProducts } from '../../../store/products/products.selectors';
 import { ProductCardComponent } from '../../../shared/product-card/product-card.component';
 import { Product } from '../product.model';
+import { ProductService, ProductPage, ProductQuery } from '../product.service';
+import { catchError, map, of, startWith, switchMap } from 'rxjs';
 
 const PAGE_SIZE = 12;
 const SORT_OPTIONS = [
-  { value: '', label: 'Featured' },
-  { value: 'newest', label: 'Newest first' },
+  { value: '', label: 'Newest first' },
   { value: 'price-asc', label: 'Price: Low to High' },
   { value: 'price-desc', label: 'Price: High to Low' },
   { value: 'name', label: 'Name: A to Z' },
-    { value: 'rating', label: 'Top rated' },
 ] as const;
 
 type SortKey = (typeof SORT_OPTIONS)[number]['value'];
@@ -50,8 +50,8 @@ export class ProductListComponent {
 
   // ---------- data from the store ----------
   private allProducts = this.store.selectSignal(selectProducts);
-  readonly loading = this.store.selectSignal(selectLoading);
-  readonly error = this.store.selectSignal(selectError);
+  private productService = inject(ProductService);
+  private refresh = signal(0);
 
   // ---------- the URL is the single source of truth for every filter ----------
   private params = toSignal(this.route.queryParamMap, {
@@ -73,9 +73,6 @@ export class ProductListComponent {
     const page = Math.floor(Number(this.params().get('page')));
     return Number.isFinite(page) && page > 1 ? page : 1;
   });
-
-  // What is typed in the search box. It is separate from the URL so that
-  // typing a space (or pausing) never rewrites what the person is typing.
   readonly searchBox = signal('');
   readonly filtersOpen = signal(false);
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
@@ -84,48 +81,61 @@ export class ProductListComponent {
   readonly brands = computed(() => this.countBy(this.allProducts(), product => product.brand));
   readonly categories = computed(() => this.countBy(this.allProducts(), product => product.category));
 
-  // ---------- filtering, sorting, paging (all computed once per change) ----------
-  readonly filtered = computed(() => {
-    const words = this.search().toLowerCase().split(/\s+/).filter(Boolean);
-    const brand = this.brand().toLowerCase();
-    const category = this.category().toLowerCase();
-    const min = this.minPrice();
-    const max = this.maxPrice();
-    const inStock = this.inStockOnly();
-
-    const result = this.allProducts().filter(product => {
-      const haystack = `${product.name} ${product.brand} ${product.category}`.toLowerCase();
-      return (
-        words.every(word => haystack.includes(word)) &&
-        (!brand || product.brand.trim().toLowerCase() === brand) &&
-        (!category || product.category.trim().toLowerCase() === category) &&
-        (min === null || product.price >= min) &&
-        (max === null || product.price <= max) &&
-        (!inStock || product.stock > 0)
+  // The API applies search, brand, category, price and sort before paging.
+  // The existing API has no in-stock filter, so only that option filters
+  // the complete matching result locally (not just one API page).
+  private request = computed(() => ({
+    refresh: this.refresh(), search: this.search(), brand: this.brand(),
+    category: this.category(), inStock: this.inStockOnly(), min: this.minPrice(),
+    max: this.maxPrice(), sort: this.sort(), page: this.requestedPage()
+  }));
+  private emptyPage: ProductPage<Product> = { items: [], totalCount: 0, page: 1, pageSize: PAGE_SIZE };
+  private result = toSignal(toObservable(this.request).pipe(
+    switchMap(request => {
+      const query: ProductQuery = {
+        search: request.search, brand: request.brand,
+        minPrice: request.min ?? undefined, maxPrice: request.max ?? undefined,
+        sortBy: request.sort.replace('-', '_'), page: request.page, pageSize: PAGE_SIZE
+      };
+      return (request.category ? this.productService.getCategories() : of([])).pipe(
+        switchMap(categories => {
+          if (request.category) {
+            const category = categories.find(item => item.name.toLowerCase() === request.category.toLowerCase());
+            if (!category) return of(this.emptyPage);
+            query.categoryId = category.id;
+          }
+          if (request.inStock) {
+            return this.productService.getProducts(query).pipe(map(products => {
+              const items = products.filter(product => product.stock > 0);
+              const page = Math.min(request.page, Math.max(1, Math.ceil(items.length / PAGE_SIZE)));
+              return { items: items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+                totalCount: items.length, page, pageSize: PAGE_SIZE };
+            }));
+          }
+          return this.productService.getProductPage(query).pipe(
+            switchMap(page => {
+              const last = Math.max(1, Math.ceil(page.totalCount / PAGE_SIZE));
+              return request.page > last
+                ? this.productService.getProductPage({ ...query, page: last })
+                : of(page);
+            })
+          );
+        }),
+        map(page => ({ page, loading: false, error: false })),
+        catchError(() => of({ page: this.emptyPage, loading: false, error: true })),
+        startWith({ page: this.emptyPage, loading: true, error: false })
       );
-    });
+    })
+  ), { initialValue: { page: this.emptyPage, loading: true, error: false } });
 
-    return this.sortProducts(result, this.sort());
-  });
-
-  readonly totalPages = computed(() =>
-    Math.max(1, Math.ceil(this.filtered().length / PAGE_SIZE))
-  );
-  readonly currentPage = computed(() => Math.min(this.requestedPage(), this.totalPages()));
-  readonly pagedProducts = computed(() => {
-    const start = (this.currentPage() - 1) * PAGE_SIZE;
-    return this.filtered().slice(start, start + PAGE_SIZE);
-  });
-  readonly rangeStart = computed(() =>
-    this.filtered().length === 0 ? 0 : (this.currentPage() - 1) * PAGE_SIZE + 1
-  );
-  readonly rangeEnd = computed(() =>
-    Math.min(this.currentPage() * PAGE_SIZE, this.filtered().length)
-  );
-
-  // The first load: nothing to show yet.
-  readonly showSkeleton = computed(() => this.loading() && this.allProducts().length === 0);
-  readonly showError = computed(() => !!this.error() && this.allProducts().length === 0);
+  readonly totalCount = computed(() => this.result().page.totalCount);
+  readonly totalPages = computed(() => Math.max(1, Math.ceil(this.totalCount() / PAGE_SIZE)));
+  readonly currentPage = computed(() => this.result().page.page);
+  readonly pagedProducts = computed(() => this.result().page.items);
+  readonly rangeStart = computed(() => this.totalCount() ? (this.currentPage() - 1) * PAGE_SIZE + 1 : 0);
+  readonly rangeEnd = computed(() => Math.min(this.currentPage() * PAGE_SIZE, this.totalCount()));
+  readonly showSkeleton = computed(() => this.result().loading);
+  readonly showError = computed(() => this.result().error);
 
   // ---------- the little "active filter" tags above the grid ----------
   readonly chips = computed<FilterChip[]>(() => {
@@ -222,6 +232,7 @@ export class ProductListComponent {
   }
 
   retry() {
+    this.refresh.update(value => value + 1);
     this.store.dispatch(loadProducts());
   }
 
@@ -265,37 +276,4 @@ export class ProductListComponent {
   }
 
 
-  private sortProducts(products: Product[], sort: SortKey): Product[] {
-    switch (sort) {
-      case 'newest':
-        return products.sort((a, b) => b.id - a.id);
-              case 'rating':
-        // best average first; more reviews wins a tie; unreviewed watches last
-        return products.sort(
-          (a, b) =>
-            (b.ratingAverage ?? 0) - (a.ratingAverage ?? 0) ||
-            (b.ratingCount ?? 0) - (a.ratingCount ?? 0)
-        );
-      case 'price-asc':
-        return products.sort((a, b) => a.price - b.price);
-      case 'price-desc':
-        return products.sort((a, b) => b.price - a.price);
-      case 'name':
-        return products.sort((a, b) => a.name.localeCompare(b.name));
-      default: {
-        // Featured: grouped by brand (in the order brands first appear),
-        // newest first inside each brand.
-        const brandKey = (product: Product) => product.brand.trim().toLowerCase();
-        const order: string[] = [];
-        for (const product of this.allProducts()) {
-          const key = brandKey(product);
-          if (!order.includes(key)) order.push(key);
-        }
-        return products.sort((a, b) => {
-          const diff = order.indexOf(brandKey(a)) - order.indexOf(brandKey(b));
-          return diff !== 0 ? diff : b.id - a.id;
-        });
-      }
-    }
-  }
 }
