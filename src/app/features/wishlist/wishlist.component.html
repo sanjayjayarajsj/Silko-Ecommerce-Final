@@ -8,6 +8,10 @@
     </p>
   </div>
 
+  @if (error()) {
+    <p role="alert">{{ error() }} <button type="button" (click)="retry()">Retry</button></p>
+  }
+  @if (busy()) { <p role="status">Updating your wishlist…</p> }
   @if (wishlistItems | async; as items) {
 
     @if (items.length > 0) {
@@ -28,7 +32,7 @@
 
                 <img
                   [src]="item.product.image"
-                  [alt]="item.product.name"
+                  [alt]="item.product.name" (error)="handleImageError($event)"
                   loading="lazy"
                 >
 
@@ -42,7 +46,7 @@
               <button
                 type="button"
                 class="remove-icon"
-                (click)="removeFromWishlist(item.product.id)"
+                (click)="removeFromWishlist(item.product.id)" [disabled]="busy()"
                 aria-label="Remove from wishlist"
               >
                 <svg
@@ -72,7 +76,7 @@
 
               <div class="price-row">
                 <span class="price">
-                  ₹{{ item.product.price.toLocaleString('en-US') }}
+                  @if (!item.isAvailable && item.product.price === 0) { Unavailable } @else { ₹{{ item.product.price.toLocaleString('en-US') }} }
                 </span>
               </div>
 
@@ -81,7 +85,7 @@
                 <button
                   type="button"
                   class="cart-btn"
-                  (click)="addToCart(item.product)"
+                  (click)="addToCart(item.product)" [disabled]="busy() || cartBusy() || !item.isAvailable"
                 >
                   <svg
                     viewBox="0 0 24 24"
@@ -93,13 +97,13 @@
                     <circle cx="17" cy="20" r="1.5"></circle>
                   </svg>
 
-                  Add to Cart
+                  {{ item.isAvailable ? 'Add to Cart' : 'Out of stock' }}
                 </button>
 
                 <button
                   type="button"
                   class="remove-btn"
-                  (click)="removeFromWishlist(item.product.id)"
+                  (click)="removeFromWishlist(item.product.id)" [disabled]="busy()"
                 >
                   Remove
                 </button>
@@ -114,7 +118,7 @@
 
       </div>
 
-    } @else {
+    } @else if (!busy() && !error()) {
 
       <div class="empty-wishlist">
 

@@ -268,8 +268,7 @@ export class ProductDetailsComponent {
         return;
       }
       this.store.dispatch(addToCart({ product: current, userId }));
-      this.toast.show('Added to cart');
-    });
+      });
   }
 
   toggleWishlist() {
@@ -281,8 +280,7 @@ export class ProductDetailsComponent {
 
     if (this.inWishlist()) {
       this.store.dispatch(removeFromWishlist({ productId: current.id }));
-      this.toast.show('Removed from Wishlist');
-      return;
+        return;
     }
 
     this.store.select(selectWishlistItems).pipe(take(1)).subscribe(items => {
@@ -291,8 +289,7 @@ export class ProductDetailsComponent {
         return;
       }
       this.store.dispatch(addToWishlist({ product: current, userId }));
-      this.toast.show('Added to Wishlist');
-    });
+      });
   }
 
   buyNow() {

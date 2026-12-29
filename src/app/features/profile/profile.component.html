@@ -107,6 +107,22 @@
       }
 
       <nav class="account-links">
+        <button type="button" class="account-link" (click)="showPasswordForm = !showPasswordForm">
+          Change password
+        </button>
+        @if (showPasswordForm) {
+          <form class="edit-form" (ngSubmit)="changePassword()">
+            <label for="currentPassword">Current password</label>
+            <input id="currentPassword" type="password" name="currentPassword" [(ngModel)]="currentPassword" autocomplete="current-password" required>
+            <label for="newPassword">New password</label>
+            <input id="newPassword" type="password" name="newPassword" [(ngModel)]="newPassword" autocomplete="new-password" required>
+            <label for="confirmNewPassword">Confirm new password</label>
+            <input id="confirmNewPassword" type="password" name="confirmNewPassword" [(ngModel)]="confirmNewPassword" autocomplete="new-password" required>
+            @if (passwordError) { <small class="error" role="alert">{{ passwordError }}</small> }
+            <button type="submit" class="save-profile-btn" [disabled]="changingPassword">Change password</button>
+          </form>
+        }
+
 
         <a routerLink="/order" class="account-link">
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -157,7 +173,7 @@
           class="add-address-btn"
           [class.secondary]="showAddForm"
           (click)="toggleAddForm()"
-          [disabled]="addressLimitReached && !showAddForm"
+          [disabled]="addressBusy() || (addressLimitReached && !showAddForm)"
         >
           @if (showAddForm) {
             Cancel
@@ -172,26 +188,17 @@
       </div>
 
 
+      @if (addressError()) {
+        <p role="alert">{{ addressError() }} <button type="button" class="add-address-btn" (click)="retryAddresses()">Retry</button></p>
+      }
+      @if (addressBusy()) { <p role="status">Updating saved addresses…</p> }
       @if (showAddForm) {
 
         <form class="address-form" (ngSubmit)="saveAddress()">
 
           <div class="form-heading">
-            <h3>New address</h3>
+            <h3>{{ editingAddressId === undefined ? 'New address' : 'Edit address' }}</h3>
             <p>Save an address for faster checkout.</p>
-          </div>
-
-          <div class="type-section">
-            <label>Address type</label>
-
-            <div class="type-toggle">
-              <button type="button" [class.active]="addressType === 'Home'" (click)="addressType = 'Home'">
-                Home
-              </button>
-              <button type="button" [class.active]="addressType === 'Work'" (click)="addressType = 'Work'">
-                Work
-              </button>
-            </div>
           </div>
 
           <div class="form-row">
@@ -290,8 +297,14 @@
 
           </div>
 
-          <button type="submit" class="save-address-btn">
-            Save address
+          <div class="form-field">
+            <label for="state">State</label>
+            <input id="state" type="text" placeholder="Enter state" name="state" [(ngModel)]="state" required>
+            @if (addressSubmitted && !state.trim()) { <small class="error">State is required</small> }
+          </div>
+
+          <button type="submit" class="save-address-btn" [disabled]="addressBusy()">
+            {{ editingAddressId === undefined ? 'Save address' : 'Update address' }}
           </button>
 
         </form>
@@ -312,24 +325,13 @@
                 <div class="address-card-header">
 
                   <span class="address-type">
-                    @if (addr.type === 'Work') {
-                      <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <rect x="2" y="7" width="20" height="14" rx="2"/>
-                        <path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/>
-                      </svg>
-                    } @else {
-                      <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M3 11l9-8 9 8"/>
-                        <path d="M5 10v10h14V10"/>
-                      </svg>
-                    }
-                    {{ addr.type }}
+                    {{ addr.isDefault ? 'Default address' : 'Saved address' }}
                   </span>
 
                   <button
                     type="button"
                     class="remove-address-btn"
-                    (click)="openDeleteAddressDialog(addr.id)"
+                    (click)="openDeleteAddressDialog(addr.id)" [disabled]="addressBusy()"
                   >
                     Remove
                   </button>
@@ -339,11 +341,15 @@
                 <p class="address-name">{{ addr.fullName }}</p>
 
                 <p class="address-text">
-                  {{ addr.address }}, {{ addr.city }} - {{ addr.pincode }}
+                  {{ addr.address }}, {{ addr.city }}, {{ addr.state }} - {{ addr.pincode }}, {{ addr.country }}
                 </p>
 
                 @if (addr.phone) {
                   <p class="address-text">+91 {{ addr.phone }}</p>
+                }
+                <button type="button" class="edit-profile-btn" (click)="startEditAddress(addr)" [disabled]="addressBusy()">Edit</button>
+                @if (!addr.isDefault) {
+                  <button type="button" class="edit-profile-btn" (click)="makeDefault(addr)" [disabled]="addressBusy()">Set as default</button>
                 }
 
               </div>
@@ -352,7 +358,7 @@
 
           </div>
 
-        } @else if (!showAddForm) {
+        } @else if (!showAddForm && !addressBusy() && !addressError()) {
 
           <div class="no-addresses">
 

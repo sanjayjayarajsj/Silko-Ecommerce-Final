@@ -73,7 +73,6 @@ addToCart() {
         userId: userId
       })
     );
-    this.toast.show('Added to cart');
   });
 }
 addProductToWishlist(event: Event) {
@@ -109,7 +108,6 @@ addProductToWishlist(event: Event) {
         userId: userId
       })
     );
-    this.toast.show('Added to Wishlist');
   });
 }
 

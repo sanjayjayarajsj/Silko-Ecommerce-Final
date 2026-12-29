@@ -1,14 +1,15 @@
 import { Component,inject } from '@angular/core';
 import { AsyncPipe } from '@angular/common';
 import { Store } from '@ngrx/store';
-import { selectWishlistItems } from '../../store/wishlist/wishlist.selectors';
-import { removeFromWishlist } from '../../store/wishlist/wishlist.actions';
+import { selectWishlistItems, selectWishlistBusy, selectWishlistError } from '../../store/wishlist/wishlist.selectors';
+import { removeFromWishlist, loadwishlist } from '../../store/wishlist/wishlist.actions';
 import { addToCart } from '../../store/cart/cart.actions';
-import { selectCartItems } from '../../store/cart/cart.selectors';
+import { selectCartItems, selectCartBusy } from '../../store/cart/cart.selectors';
 import { MAX_PRODUCTS_IN_CART } from '../../store/cart/cart.state';
 import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
-import { Product } from '../products/product.model';
+import { ShoppingProduct } from '../../store/cart/cart.state';
+import { handleImageError } from '../../shared/image-fallback';
 import { take } from 'rxjs';
 import { RouterLink } from '@angular/router';
 @Component({
@@ -22,7 +23,13 @@ export class WishlistComponent {
 private authService=inject(AuthService);
 private store=inject(Store);
 private toast=inject(ToastService)
-addToCart(product: Product) {
+readonly busy = this.store.selectSignal(selectWishlistBusy);
+readonly cartBusy = this.store.selectSignal(selectCartBusy);
+readonly error = this.store.selectSignal(selectWishlistError);
+readonly handleImageError = handleImageError;
+retry() { this.store.dispatch(loadwishlist()); }
+addToCart(product: ShoppingProduct) {
+  if (this.busy() || this.cartBusy()) return;
   const userId = this.authService.getUserId();
   if (!userId) {
     return;
@@ -47,10 +54,10 @@ addToCart(product: Product) {
         userId: userId
       })
     );
-    this.toast.show('Added to cart');
   });
 }
 removeFromWishlist(productId: number) {
+  if (this.busy()) return;
   this.store.dispatch(
     removeFromWishlist({
       productId: productId

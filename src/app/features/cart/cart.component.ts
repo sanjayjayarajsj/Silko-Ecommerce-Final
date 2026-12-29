@@ -1,12 +1,12 @@
 import { Component,inject } from '@angular/core';
 import { AsyncPipe } from '@angular/common';
 import { Store } from '@ngrx/store';
-import { selectCartItems, selectCartTotal } from '../../store/cart/cart.selectors';
-import { increaseQuantity,decreaseQuantity,removeFromCart,updateCartQuantity } from '../../store/cart/cart.actions';
+import { selectCartItems, selectCartTotal, selectCartBusy, selectCartError } from '../../store/cart/cart.selectors';
+import { removeFromCart,updateCartQuantity,loadCart } from '../../store/cart/cart.actions';
 import { MAX_QUANTITY_PER_PRODUCT } from '../../store/cart/cart.state';
 import { RouterLink } from '@angular/router';
-import { take } from 'rxjs';
 import { ToastService } from '../../core/services/toast.service';
+import { handleImageError } from '../../shared/image-fallback';
 import { ConfirmationDialogComponent } from '../../shared/confirmation-dialog/confirmation-dialog.component';
 @Component({
   selector: 'app-cart',
@@ -19,79 +19,31 @@ export class CartComponent {
   private store = inject(Store);
   private toast=inject(ToastService)
   readonly maxQuantityPerProduct = MAX_QUANTITY_PER_PRODUCT;
+  readonly busy = this.store.selectSignal(selectCartBusy);
+  readonly error = this.store.selectSignal(selectCartError);
+  readonly items = this.store.selectSignal(selectCartItems);
+  readonly handleImageError = handleImageError;
+
+  hasUnavailableItems() { return this.items().some(item => !item.isAvailable); }
+  retry() { this.store.dispatch(loadCart()); }
   cartItems = this.store.select(selectCartItems);
   cartTotal = this.store.select(selectCartTotal);
   showRemoveDialog = false;
 selectedProductId: number | null = null;
 increase(productId: number) {
-  this.cartItems.pipe(take(1)).subscribe(items => {
-    const item = items.find(
-      item => item.product.id === productId
-    );
-
-    if (!item) {
-      return;
-    }
-
-    if (item.quantity >= MAX_QUANTITY_PER_PRODUCT) {
-      this.toast.show(`You can only add up to ${MAX_QUANTITY_PER_PRODUCT} of the same item`);
-      return;
-    }
-
-    if (item.quantity >= item.product.stock) {
-      this.toast.show(`Only ${item.product.stock} of ${item.product.name} left in stock`);
-      return;
-    }
-
-    const newQuantity = item.quantity + 1;
-
-    this.store.dispatch(
-      increaseQuantity({ productId })
-    );
-
-    this.store.dispatch(
-      updateCartQuantity({
-        productId,
-        quantity: newQuantity
-      })
-    );
-  });
+  if (this.busy()) return;
+  const item = this.items().find(i => i.product.id === productId);
+  if (!item || !item.isAvailable || item.quantity >= MAX_QUANTITY_PER_PRODUCT) return;
+  // Actual available stock is checked by OrderService.
+  this.store.dispatch(updateCartQuantity({ productId, quantity: item.quantity + 1 }));
 }
+
 decrease(productId: number) {
-  this.cartItems.pipe(take(1)).subscribe(items => {
-
-    const item = items.find(
-      item => item.product.id === productId
-    );
-
-    if (!item) {
-      return;
-    }
-
-    const newQuantity = item.quantity - 1;
-
-    this.store.dispatch(
-      decreaseQuantity({ productId })
-    );
-
-    if (newQuantity > 0) {
-
-      this.store.dispatch(
-        updateCartQuantity({
-          productId,
-          quantity: newQuantity
-        })
-      );
-
-    } else {
-
-      this.store.dispatch(
-        removeFromCart({ productId })
-      );
-
-    }
-
-  });
+  if (this.busy()) return;
+  const item = this.items().find(i => i.product.id === productId);
+  if (!item) return;
+  if (item.quantity > 1) this.store.dispatch(updateCartQuantity({ productId, quantity: item.quantity - 1 }));
+  else this.store.dispatch(removeFromCart({ productId }));
 }
 openRemoveDialog(productId: number): void {
   this.selectedProductId = productId;
@@ -104,7 +56,7 @@ closeRemoveDialog(): void {
 }
 
 remove(): void {
-  if (this.selectedProductId === null) {
+  if (this.busy() || this.selectedProductId === null) {
     return;
   }
 
@@ -114,7 +66,6 @@ remove(): void {
     })
   );
 
-  this.toast.show('Removed from cart');
 
   this.closeRemoveDialog();
 }

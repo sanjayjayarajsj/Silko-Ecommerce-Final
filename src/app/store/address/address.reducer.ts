@@ -1,25 +1,17 @@
-import { createReducer, on } from "@ngrx/store";
-import { AddressState, initialAddressState } from "./address.state";
-import {
-  loadAddressesSuccess,
-  addAddressSuccess,
-  removeAddressSuccess,
-  clearAddresses
-} from "./address.actions";
+import { createReducer, on } from '@ngrx/store';
+import { initialAddressState } from './address.state';
+import { loadAddresses, loadAddressesSuccess, addAddress, editAddress, removeAddress, setDefaultAddress,
+  addressMutationSuccess, addressFailure, clearAddresses } from './address.actions';
 
 export const addressReducer = createReducer(initialAddressState,
-
-  on(loadAddressesSuccess, (state, { addresses }) => ({
-    ...state,
-    items: addresses
+  on(loadAddresses, addAddress, editAddress, removeAddress, setDefaultAddress, state => ({
+    ...state, pending: state.pending + 1, error: null
   })),
-  on(addAddressSuccess, (state, { address }) => ({
-    ...state,
-    items: [...state.items, address]
+  on(loadAddressesSuccess, addressMutationSuccess, (state, { addresses }) => ({
+    ...state, items: addresses, pending: Math.max(0, state.pending - 1), error: null
   })),
-  on(removeAddressSuccess, (state, { id }) => ({
-    ...state,
-    items: state.items.filter(item => item.id !== id)
+  on(addressFailure, (state, { error }) => ({
+    ...state, pending: Math.max(0, state.pending - 1), error
   })),
   on(clearAddresses, () => initialAddressState)
 );

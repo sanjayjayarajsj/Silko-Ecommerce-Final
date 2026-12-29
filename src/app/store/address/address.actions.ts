@@ -26,3 +26,10 @@ export const removeAddressSuccess = createAction(
 );
 
 export const clearAddresses = createAction('[Address] Clear Addresses');
+export const editAddress = createAction('[Address] Edit Address', props<{ id: number | string; address: Address }>());
+export const setDefaultAddress = createAction('[Address] Set Default Address', props<{ id: number | string }>());
+export const addressMutationSuccess = createAction('[Address] Mutation Success',
+  props<{ addresses: Address[]; operation: 'add' | 'edit' | 'remove' | 'default' }>());
+export const addressFailure = createAction('[Address] Request Failed', props<{ error: string }>());
+
+export const addressMutationConfirmed = createAction('[Address] Mutation Confirmed', props<{ operation: 'add' | 'edit' | 'remove' | 'default' }>());

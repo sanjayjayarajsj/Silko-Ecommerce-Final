@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { User } from '../../features/auth/user.model';
 import {
   Observable, map, BehaviorSubject, of, catchError, throwError,
-  tap, shareReplay, finalize, defer
+  tap, shareReplay, finalize, defer, switchMap
 } from 'rxjs';
 import { API_URL, USER_API_URL } from '../config/api.config';
 import { ApiResponse, requireData, requireSuccess } from '../models/api-response';
@@ -172,18 +172,28 @@ export class AuthService {
       })));
   }
 
-  // Existing callers are retained until the profile/admin integration days.
+  // Legacy admin callers are retained until Day 14.
   // Unconverted routes are blocked by authInterceptor, not sent to JSON Server.
   private readonly url = `${API_URL}/users`;
   getAllUsers(): Observable<User[]> { return this.http.get<User[]>(this.url); }
   getUser(id: number): Observable<User> { return this.http.get<User>(`${this.url}/${id}`); }
   updateName(id: number, name: string): Observable<User> {
-    return this.http.patch<User>(`${this.url}/${id}`, { name });
+    // PUT takes the whole profile update DTO, so preserve the current picture.
+    const version = this.getSessionVersion();
+    return this.getCurrentUser().pipe(switchMap(user => {
+      if (!user || user.id !== id || this.getSessionVersion() !== version) return throwError(() => new Error('Session changed.'));
+      return this.http.put<ApiResponse<unknown>>(`${USER_API_URL}/profile`,
+        { name, profilePicture: user.profilePicture ?? null }).pipe(
+          map(requireSuccess), switchMap(() => this.getCurrentUser()),
+          map(updated => { if (!updated) throw new Error('Session ended.'); return updated; })
+        );
+    }));
   }
   setUserActive(id: number, active: boolean): Observable<User> {
     return this.http.patch<User>(`${this.url}/${id}`, { active });
   }
-  updateProfilePicture(id: number, profilePicture: string): Observable<User> {
-    return this.http.patch<User>(`${this.url}/${id}`, { profilePicture });
+  changePassword(currentPassword: string, newPassword: string): Observable<void> {
+    return this.http.put<ApiResponse<unknown>>(`${USER_API_URL}/profile/change-password`,
+      { currentPassword, newPassword }).pipe(map(response => { requireSuccess(response); }));
   }
 }

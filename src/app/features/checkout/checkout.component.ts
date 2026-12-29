@@ -1,3 +1,5 @@
+import { Observable } from 'rxjs';
+import { ShoppingProduct } from '../../store/cart/cart.state';
 import { Component,inject } from '@angular/core';
 import { AsyncPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -46,7 +48,7 @@ private toast=inject(ToastService)
 private buyNowItem = this.buyNowService.takeItem();
 isBuyNow = !!this.buyNowItem;
 
-cartItems = this.buyNowItem
+cartItems: Observable<{ product: ShoppingProduct; quantity: number }[]> = this.buyNowItem
   ? of([{ product: this.buyNowItem.product, quantity: this.buyNowItem.quantity }])
   : this.store.select(selectCartItems);
 
