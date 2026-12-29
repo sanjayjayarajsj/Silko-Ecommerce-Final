@@ -1,145 +1,134 @@
 /* =========================================================
-   SILKO LUXURY NAVBAR - DARK BLUE / WHITE / BLACK THEME
+   SILKO NAVBAR
+   States driven by the component:  .scrolled  .over-hero  .nav-hidden
+   Colours flip through the --nav-* variables, so the three
+   states stay in sync without repeating every rule.
    ========================================================= */
 
 .navbar {
+  --nav-fg: var(--color-primary);
+  --nav-soft: var(--color-text-muted);
+  --nav-field: #f1f4f7;
+  --nav-field-line: transparent;
+  --nav-hover: rgba(11, 31, 51, 0.06);
+  --nav-badge-bg: var(--color-primary);
+  --nav-badge-fg: #fff;
+  --nav-accent: var(--color-primary-accent);
+
   position: sticky;
   top: 0;
   z-index: 1000;
   height: var(--navbar-height);
-  padding: 0 5%;
+  padding: 0 clamp(16px, 4vw, 56px);
+
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
-  background: rgba(7, 21, 36, 0.95);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  color: #ffffff;
-  transform: translateY(0);
-  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+  gap: 24px;
+
+  color: var(--nav-fg);
+  background: rgba(255, 255, 255, 0.92);
+  -webkit-backdrop-filter: saturate(160%) blur(14px);
+  backdrop-filter: saturate(160%) blur(14px);
+  border-bottom: 1px solid var(--color-border);
+
+  transition:
+    background 0.3s ease,
+    box-shadow 0.3s ease,
+    border-color 0.3s ease,
+    transform 0.35s ease;
 }
 
-.navbar.nav-hidden {
-  transform: translateY(-100%);
-}
+.navbar.scrolled { box-shadow: 0 8px 28px rgba(11, 31, 51, 0.08); }
+.navbar.nav-hidden { transform: translateY(-100%); }
 
+/* Transparent, white-on-dark while sitting over the home hero */
 .navbar.over-hero {
+  --nav-fg: #fff;
+  --nav-soft: rgba(255, 255, 255, 0.7);
+  --nav-field: rgba(255, 255, 255, 0.1);
+  --nav-field-line: rgba(255, 255, 255, 0.28);
+  --nav-hover: rgba(255, 255, 255, 0.12);
+  --nav-badge-bg: #fff;
+  --nav-badge-fg: var(--color-primary);
+  --nav-accent: #fff;
+
   background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   border-bottom-color: transparent;
   box-shadow: none;
 }
 
-.navbar.scrolled {
-  background: rgba(5, 15, 25, 0.98);
-  border-bottom-color: rgba(255, 255, 255, 0.1);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
-}
+/* ---------- Logo ---------- */
 
-/* =========================================================
-   LOGO
-   ========================================================= */
 .logo {
-  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 10px;
   flex-shrink: 0;
-  color: #ffffff;
-  text-decoration: none;
-  font-size: 20px;
-  font-weight: 300;
-  letter-spacing: 3.5px;
-  line-height: 1;
-  transition: opacity 0.25s ease, letter-spacing 0.3s ease;
+  color: var(--nav-fg);
+  font-size: 21px;
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  white-space: nowrap;
+  transition: opacity 0.2s ease;
 }
 
-.logo span {
-  font-weight: 600;
-  color: #ffffff;
-}
+.logo-mark { transition: transform 0.6s ease; }
+.logo:hover { opacity: 0.85; }
+/* .logo:hover .logo-mark { transform: rotate(180deg); } */
 
-.logo-mark {
-  flex-shrink: 0;
-  color: #d4af37;
-  transition: transform 0.4s ease;
-}
+/* ---------- Search ---------- */
 
-.logo:hover {
-  opacity: 0.92;
-  letter-spacing: 4px;
-}
-
-.logo:hover .logo-mark {
-  transform: rotate(20deg);
-}
-
-/* =========================================================
-   SEARCH
-   ========================================================= */
 .search-inline {
   display: flex;
   align-items: center;
   gap: 10px;
-  flex: 1;
-  max-width: 320px;
-  margin: 0 24px;
-  padding: 9px 16px;
+  flex: 1 1 auto;
+  max-width: 380px;
+  margin: 0 12px;
+  padding: 0 16px;
+  height: 42px;
+  color: var(--nav-soft);
+  border: 1px solid var(--nav-field-line);
   border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  color: #ffffff;
-  transition: all 0.25s ease;
+
+  transition: border-color 0.25s ease, box-shadow 0.25s ease, background 0.25s ease;
 }
 
-.search-inline:hover {
-  border-color: rgba(255, 255, 255, 0.3);
-  background: rgba(255, 255, 255, 0.1);
-}
-
+.search-inline svg { flex-shrink: 0; }
 .search-inline:focus-within {
-  background: rgba(255, 255, 255, 0.14);
-  border-color: #d4af37;
-  box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.15);
+  color: var(--nav-fg);
+  border-color: var(--color-primary-accent);
+  box-shadow: var(--ring);
 }
-
-.search-inline svg {
-  flex-shrink: 0;
-  color: rgba(255, 255, 255, 0.6);
-  transition: color 0.2s ease;
-}
-
-.search-inline:focus-within svg {
-  color: #d4af37;
-}
-
+/* the global input style is reset here – this one is a borderless field */
 .search-inline input {
   flex: 1;
+  width: 100%;
   min-width: 0;
   padding: 0;
-  border: none;
+  border: 0;
   outline: none;
+  border-radius: 0;
   background: transparent;
   box-shadow: none;
-  font-size: 13px;
-  letter-spacing: 0.5px;
-  color: #ffffff;
+  color: var(--nav-fg);
+  font-size: 14px;
+  letter-spacing: 0.02em;
 }
 
-.search-inline input::placeholder {
-  color: rgba(255, 255, 255, 0.5);
-}
+.search-inline input:focus { border: 0; box-shadow: none; }
+.search-inline input::placeholder { color: var(--nav-soft); }
 
-/* =========================================================
-   NAVIGATION LINKS & ICONS
-   ========================================================= */
+/* ---------- Links + icons ---------- */
+
 .nav-icons {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
-  position: relative;
+  gap: 4px;
   flex-shrink: 0;
 }
 
@@ -147,178 +136,198 @@
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 8px 14px;
+  gap: 8px;
+  padding: 9px 13px;
   border-radius: var(--radius-pill);
-  color: rgba(255, 255, 255, 0.85);
-  text-decoration: none;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 1.5px;
-  white-space: nowrap;
-  transition: all 0.25s ease;
+  color: var(--nav-fg);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  transition: background 0.2s ease;
 }
 
-.nav-link-text svg {
-  color: rgba(255, 255, 255, 0.75);
-  transition: transform 0.25s ease, color 0.25s ease;
-}
-
-.nav-link-text:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: #ffffff;
-  transform: translateY(-1px);
-}
-
-.nav-link-text:hover svg {
-  color: #d4af37;
-  transform: scale(1.1);
-}
-
-.nav-link-text.active-link {
-  color: #d4af37;
-}
-
-.nav-link-text.active-link svg {
-  color: #d4af37;
-}
+.nav-link-text:hover { background: var(--nav-hover); }
 
 .nav-link-text.active-link::after {
-  content: '';
+  content: "";
   position: absolute;
   left: 50%;
   bottom: 2px;
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: #d4af37;
+  width: 16px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--nav-accent);
   transform: translateX(-50%);
 }
 
-.nav-text {
-  font-weight: 500;
-}
+.nav-text { line-height: 1; }
 
-/* =========================================================
-   COUNT BADGES
-   ========================================================= */
 .count-badge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 17px;
-  height: 17px;
-  padding: 0 4px;
-  border-radius: 999px;
-  background: #d4af37;
-  color: #050b11;
-  font-size: 9px;
-  font-weight: 800;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--nav-badge-bg);
+  color: var(--nav-badge-fg);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0;
   line-height: 1;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
 }
 
-/* =========================================================
-   ACCOUNT BUTTON & DROPDOWN
-   ========================================================= */
 .icon-btn {
-  position: relative;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 38px;
-  height: 38px;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  background: rgba(255, 255, 255, 0.05);
-  color: rgba(255, 255, 255, 0.9);
+  width: 42px;
+  height: 42px;
+  margin-left: 4px;
+  padding: 0;
+  border: 1px solid var(--nav-field-line);
   border-radius: 50%;
-  cursor: pointer;
-  transition: all 0.25s ease;
+  background: var(--nav-field);
+  color: var(--nav-fg);
+  transition: background 0.2s ease, transform 0.2s ease;
 }
 
-.icon-btn:hover {
-  background: rgba(255, 255, 255, 0.15);
-  border-color: rgba(255, 255, 255, 0.3);
-  color: #ffffff;
-  transform: translateY(-1px);
-}
+.icon-btn:hover { background: var(--nav-hover); }
+.icon-btn:active { transform: scale(0.94); }
+
+/* ---------- Account dropdown ---------- */
 
 .account-menu {
   position: absolute;
-  top: calc(100% + 10px);
+  top: calc(100% + 14px);
   right: 0;
+  z-index: 10;
   min-width: 200px;
   padding: 8px;
-  background: #09131d;
-  border: 1px solid rgba(212, 175, 55, 0.25);
-  border-radius: var(--radius-md);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4);
-  z-index: 1000;
-  animation: account-menu-in 0.2s ease;
-}
 
-@keyframes account-menu-in {
-  from { opacity: 0; transform: translateY(-8px); }
-  to { opacity: 1; transform: translateY(0); }
+  background: #fff;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+
+  animation: account-menu-in 0.18s ease;
 }
 
 .account-menu::before {
-  content: '';
-  display: block;
-  width: 32px;
-  height: 2px;
-  margin: 4px 12px 8px;
-  background: #d4af37;
-  border-radius: 999px;
+  content: "";
+  position: absolute;
+  top: -6px;
+  right: 15px;
+  width: 11px;
+  height: 11px;
+  background: #fff;
+  border-top: 1px solid var(--color-border);
+  border-left: 1px solid var(--color-border);
+  transform: rotate(45deg);
 }
 
 .account-menu a,
 .account-menu button {
-  display: flex;
-  align-items: center;
+  display: block;
   width: 100%;
-  padding: 10px 14px;
-  border: none;
+  padding: 11px 14px;
+  border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: rgba(255, 255, 255, 0.85);
-  text-align: left;
-  text-decoration: none;
-  font-family: inherit;
-  font-size: 12px;
+  color: var(--color-text);
+  font-size: 14px;
   font-weight: 500;
-  letter-spacing: 0.5px;
-  cursor: pointer;
-  transition: all 0.2s ease;
+  text-align: left;
+  letter-spacing: 0.02em;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
 .account-menu a:hover,
 .account-menu button:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: #ffffff;
+  background: var(--color-surface);
+  color: var(--color-primary-accent);
+}
+
+.account-menu button:last-child { color: var(--color-danger); }
+.account-menu button:last-child:hover { background: #fdf1ef; color: var(--color-danger); }
+
+@keyframes account-menu-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to   { opacity: 1; transform: translateY(0); }
 }
 
 /* =========================================================
-   RESPONSIVE
+   TABLET
    ========================================================= */
-@media (max-width: 900px) {
-  .search-inline {
-    max-width: 220px;
-    margin: 0 14px;
-  }
+
+@media (max-width: 1000px) {
+  .navbar { gap: 12px; }
+  .search-inline { max-width: 260px; margin: 0 6px; }
+  .nav-link-text { padding: 8px 9px; font-size: 11px; }
+  .logo { font-size: 19px; letter-spacing: 0.16em; }
 }
 
-@media (max-width: 768px) {
+/* =========================================================
+   MOBILE – search drops to its own row, labels become icons
+   ========================================================= */
+
+@media (max-width: 760px) {
   .navbar {
-    padding: 0 18px;
+    flex-wrap: wrap;
+    height: auto;
+    min-height: var(--navbar-height);
+    padding: 10px 16px 12px;
+    row-gap: 10px;
   }
+
+  /* On phones the bar is two rows tall, so it sits ABOVE the hero in
+     solid navy instead of floating over it (no height maths needed). */
+  .navbar.over-hero { background: var(--color-surface-dark); }
+
+  .logo { font-size: 18px; letter-spacing: 0.18em; }
+  .nav-icons { gap: 2px; flex-wrap: nowrap; }
+
   .search-inline {
-    display: none;
+    order: 3;
+    flex-basis: 100%;
+    max-width: none;
+    margin: 0;
   }
-  .nav-text {
-    display: none;
+
+  /* icon-only links… */
+  .nav-link-text { width: 40px; height: 40px; padding: 0; justify-content: center; }
+  .nav-link-text .nav-text { display: none; }
+
+  /* …except Contact, which has no icon and keeps its word */
+  .nav-link-text:not(:has(svg)) { width: auto; padding: 0 10px; }
+  .nav-link-text:not(:has(svg)) .nav-text { display: inline; font-size: 11px; }
+
+  .count-badge {
+    position: absolute;
+    top: 0;
+    right: 0;
+    min-width: 16px;
+    height: 16px;
+    font-size: 9px;
   }
-  .nav-link-text {
-    padding: 8px;
-  }
+
+  .nav-link-text.active-link::after { bottom: 1px; }
+  .icon-btn { width: 40px; height: 40px; }
+  .account-menu { min-width: 180px; }
+}
+
+@media (max-width: 420px) {
+  .navbar { padding: 8px 12px 10px; gap: 8px; }
+  .logo { font-size: 16px; letter-spacing: 0.12em; gap: 7px; }
+  .logo-mark { width: 20px; height: 20px; }
+  .nav-link-text, .icon-btn { width: 36px; height: 36px; }
+  .nav-link-text:not(:has(svg)) { padding: 0 6px; }
+  .icon-btn { margin-left: 0; }
+  .nav-icons { gap: 0; }
+}
+
+@media (max-width: 360px) {
+  .logo { font-size: 14px; letter-spacing: 0.06em; gap: 5px; }
+  .nav-link-text, .icon-btn { width: 32px; height: 32px; }
 }

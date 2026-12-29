@@ -30,14 +30,28 @@
   height: 100%;
   object-fit: cover;
   object-position: center;
+  opacity: 1;
+    filter: brightness(1.1) saturate(1.1);
 }
 
 .hero-overlay {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(circle at center, rgba(5, 15, 25, 0.4) 0%, rgba(5, 15, 25, 0.88) 100%),
-    linear-gradient(to bottom, rgba(5, 11, 17, 0.5) 0%, rgba(5, 11, 17, 0.95) 100%);
+    /* soft pool of shade behind the headline and buttons */
+    radial-gradient(
+      ellipse 60% 55% at 50% 50%,
+      rgba(5, 15, 25, 0.45),
+      transparent 75%
+    ),
+    /* darker at the top (navbar) and bottom (hero-bottom), clear in the middle */
+    linear-gradient(
+      180deg,
+      rgba(5, 15, 25, 0.4) 0%,
+      rgba(5, 15, 25, 0.1) 30%,
+      rgba(5, 15, 25, 0.1) 65%,
+      rgba(5, 15, 25, 0.55) 100%
+    );
 }
 
 .hero-content {
@@ -50,14 +64,18 @@
   flex-direction: column;
   align-items: center;
 }
-
+.hero-label,
+.hero h1,
+.hero-text {
+  text-shadow: 0 2px 24px rgba(0, 0, 0, 0.45);
+}
 .hero-label {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 16px;
   margin-bottom: 22px;
-  color: #d4af37;
+  color: #f7f8f8;
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 4.5px;
@@ -67,7 +85,7 @@
 .hero-label span {
   width: 36px;
   height: 1px;
-  background: linear-gradient(90deg, transparent, #d4af37, transparent);
+  background: linear-gradient(90deg, transparent, #6fb3e0, transparent);
 }
 
 .hero h1 {
@@ -130,11 +148,11 @@
 }
 
 .shop-btn:hover {
-  background: #d4af37;
-  border-color: #d4af37;
+  background: #fbfbfc;
+  border-color: #090b0d;
   color: #050b11;
   transform: translateY(-2px);
-  box-shadow: 0 14px 30px rgba(212, 175, 55, 0.3);
+  box-shadow: 0 14px 30px rgba(111, 179, 224, 0.3);
 }
 
 .shop-btn:hover .btn-arrow {
@@ -178,7 +196,7 @@
 }
 
 .quick-label {
-  color: #d4af37;
+  color: #6fb3e0;
   font-weight: 700;
   font-size: 10px;
 }
@@ -190,7 +208,7 @@
 }
 
 .hero-quick-tags a:hover {
-  color: #d4af37;
+  color: #6fb3e0;
   text-decoration: underline;
 }
 
@@ -265,9 +283,9 @@
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  background: rgba(212, 175, 55, 0.12);
-  color: #d4af37;
-  border: 1px solid rgba(212, 175, 55, 0.25);
+  background: rgba(111, 179, 224, 0.12);
+  color: #edf1f4;
+  border: 1px solid rgba(111, 179, 224, 0.25);
 }
 
 .trust-text h4 {
@@ -364,15 +382,15 @@
 }
 
 .featured-category {
-  border-color: #d4af37;
-  background: linear-gradient(180deg, #ffffff 0%, #faf8f2 100%);
+  border-color: #6fb3e0;
+  background: linear-gradient(180deg, #ffffff 0%, #f3f8fc 100%);
 }
 
 .category-badge {
   position: absolute;
   top: 12px;
   right: 12px;
-  background: #d4af37;
+  background: #6fb3e0;
   color: #0b1f33;
   font-size: 9px;
   font-weight: 800;
@@ -495,20 +513,6 @@
   color: #ffffff;
   text-align: left;
 }
-
-.section-number {
-  margin-bottom: 18px;
-  color: #d4af37;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 3px;
-}
-
-.section-number span {
-  font-weight: 700;
-  font-size: 14px;
-}
-
 .video-label {
   margin: 0 0 12px;
   color: rgba(255, 255, 255, 0.65);
@@ -560,7 +564,7 @@
 }
 
 .craft-icon {
-  color: #d4af37;
+  color: #f5fbfe;
   font-size: 11px;
 }
 
@@ -569,8 +573,8 @@
 }
 
 .video-btn {
-  background: #d4af37;
-  border-color: #d4af37;
+  background: #f0f4f6;
+  border-color: #0b0c0d;
   color: #050b11;
 }
 
@@ -730,14 +734,6 @@
   z-index: 2;
 }
 
-.brand-number {
-  color: var(--color-primary-accent);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 2px;
-  margin-bottom: 6px;
-}
-
 .brand-meta strong {
   font-size: 22px;
   font-weight: 600;
@@ -799,7 +795,7 @@
 
 .brand-item:hover .brand-arrow {
   transform: translateX(6px);
-  color: #d4af37;
+  color: #6fb3e0;
 }
 
 
@@ -830,7 +826,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 12px;
-  color: #d4af37;
+  color: #f9fbfd;
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 3px;
@@ -839,7 +835,7 @@
 .number-line {
   width: 1px;
   height: 60px;
-  background: linear-gradient(to bottom, #d4af37, transparent);
+  background: linear-gradient(to bottom, #f4f7f8, transparent);
 }
 
 .about-content {
@@ -847,7 +843,7 @@
 }
 
 .about-content .section-label {
-  color: #d4af37;
+  color: #fafdff;
 }
 
 .about-content h2 {
@@ -923,13 +919,13 @@
 }
 
 .text-link span {
-  color: #d4af37;
+  color: #6fb3e0;
   font-size: 18px;
   transition: transform 0.25s ease;
 }
 
 .text-link:hover {
-  color: #d4af37;
+  color: #6fb3e0;
 }
 
 .text-link:hover span {
@@ -971,16 +967,16 @@
 }
 
 .featured-review {
-  border-color: #d4af37;
-  background: linear-gradient(180deg, #ffffff 0%, #fffdf8 100%);
+  border-color: #6fb3e0;
+  background: linear-gradient(180deg, #ffffff 0%, #f6faff 100%);
 }
 
 .badge-verified {
   position: absolute;
   top: 14px;
   right: 14px;
-  background: rgba(212, 175, 55, 0.15);
-  color: #9c7b16;
+  background: rgba(111, 179, 224, 0.18);
+  color: #1e5a86;
   font-size: 9px;
   font-weight: 700;
   letter-spacing: 1px;
@@ -989,7 +985,7 @@
 }
 
 .stars {
-  color: #f5a623;
+  color: #f4cc07;
   font-size: 15px;
   letter-spacing: 3px;
   margin-bottom: 16px;
@@ -1034,8 +1030,81 @@
   font-size: 11px;
   color: var(--color-text-muted);
 }
+/* ==================== SECOND TRUST STRIP ==================== */
 
+.trust-strip-secondary {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  background: var(--color-black);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
 
+.trust-strip-item {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 26px clamp(18px, 3vw, 44px);
+  color: #fff;
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  transition: background 0.3s ease;
+}
+
+.trust-strip-item:last-child {
+  border-right: 0;
+}
+
+.trust-strip-item:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.trust-strip-item svg {
+  flex-shrink: 0;
+  color: var(--color-ice);
+}
+
+.trust-strip-content strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.trust-strip-content span {
+  display: block;
+  margin-top: 3px;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 13px;
+  letter-spacing: 0.02em;
+}
+
+/* Responsive design */
+
+@media (max-width: 992px) {
+  .trust-strip-secondary {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .trust-strip-item:nth-child(2) {
+    border-right: 0;
+  }
+}
+
+@media (max-width: 768px) {
+  .trust-strip-secondary {
+    grid-template-columns: 1fr;
+  }
+
+  .trust-strip-item {
+    padding: 20px 24px;
+    border-right: 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .trust-strip-item:last-child {
+    border-bottom: 0;
+  }
+}
 /* ==================== VIP NEWSLETTER ==================== */
 .newsletter-section {
   padding: 60px 5%;
@@ -1046,7 +1115,7 @@
   max-width: 900px;
   margin: 0 auto;
   background: #09131d;
-  border: 1px solid rgba(212, 175, 55, 0.25);
+  border: 1px solid rgba(111, 179, 224, 0.25);
   border-radius: var(--radius-lg);
   padding: 56px 40px;
   text-align: center;
@@ -1063,7 +1132,7 @@
   transform: translateX(-50%);
   width: 400px;
   height: 200px;
-  background: radial-gradient(circle, rgba(212, 175, 55, 0.15) 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(111, 179, 224, 0.15) 0%, transparent 70%);
   pointer-events: none;
 }
 
@@ -1075,7 +1144,7 @@
 }
 
 .newsletter-tag {
-  color: #d4af37;
+  color: #6fb3e0;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 3.5px;
@@ -1092,7 +1161,7 @@
 }
 
 .newsletter-content h2 span {
-  color: #d4af37;
+  color: #6fb3e0;
   font-weight: 700;
 }
 
@@ -1123,7 +1192,7 @@
 }
 
 .newsletter-form input:focus {
-  border-color: #d4af37;
+  border-color: #6fb3e0;
 }
 
 .newsletter-btn {
@@ -1131,7 +1200,7 @@
   align-items: center;
   gap: 8px;
   padding: 14px 24px;
-  background: #d4af37;
+  background: #6fb3e0;
   color: #09131d;
   border: none;
   border-radius: var(--radius-sm);
@@ -1223,7 +1292,7 @@
 }
 
 .contact-card:hover .contact-icon {
-  background: #d4af37;
+  background: #6fb3e0;
   color: #0b1f33;
   transform: scale(1.08);
 }
@@ -1347,7 +1416,7 @@
   .number-line {
     width: 40px;
     height: 1px;
-    background: #d4af37;
+    background: #6fb3e0;
   }
 
   .contact-grid {
