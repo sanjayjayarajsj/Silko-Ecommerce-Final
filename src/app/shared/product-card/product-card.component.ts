@@ -123,6 +123,6 @@ buyNow(event: Event) {
   }
 
   this.buyNowService.setItem(this.product(), 1);
-  this.router.navigate(['/checkout']);
+  this.router.navigate(['/checkout'], { queryParams: { buyNow: this.product().id } });
 }
 }

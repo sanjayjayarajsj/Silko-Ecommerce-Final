@@ -18,6 +18,17 @@
     ========================================== -->
 
     <div class="checkout-form">
+      @if (attempt) {
+        <div class="section-title">
+          <div><p>CHECKOUT</p><h2>Resume your saved checkout</h2></div>
+        </div>
+        <p class="payment-note">Your previous checkout is saved. Resume the same request to avoid creating another order.</p>
+        @if (attempt.orderId) {
+          <p class="payment-note">Order #{{ attempt.orderId }}</p>
+        }
+        <p class="payment-note">Payment method: {{ attempt.request.paymentMethod === 'COD' ? 'Cash on Delivery' : 'Razorpay' }}</p>
+        <a routerLink="/order">View My Orders</a>
+      } @else {
 
       <div class="section-title">
         <span class="section-number">01</span>
@@ -49,12 +60,12 @@
                   type="button"
                   class="saved-address-card"
                   [class.selected]="selectedAddressId === addr.id"
-                  (click)="selectAddress(addr)"
+                  (click)="selectAddress(addr)" [disabled]="isPlacingOrder"
                 >
 
                   <span class="saved-address-top">
                     <span class="saved-address-type">
-                      {{ addr.type }}
+                      {{ addr.isDefault ? 'Default' : 'Saved address' }}
                     </span>
 
                     @if (selectedAddressId === addr.id) {
@@ -67,7 +78,7 @@
                   </span>
 
                   <span class="saved-address-text">
-                    {{ addr.address }}, {{ addr.city }} - {{ addr.pincode }}
+                    {{ addr.address }}, {{ addr.city }}, {{ addr.state }} - {{ addr.pincode }}
                   </span>
 
                   @if (addr.phone) {
@@ -91,7 +102,9 @@
 
       <!-- Shipping Form -->
 
-      <form class="shipping-form">
+      @if (addressBusy()) { <p class="field-hint">Loading saved addresses...</p> }
+      @if (addressError()) { <p class="error" role="alert">{{ addressError() }}</p> }
+      <form class="shipping-form" (submit)="$event.preventDefault()">
 
         <div class="form-field">
 
@@ -103,7 +116,7 @@
             id="fullName"
             type="text"
             name="fullName"
-            [(ngModel)]="fullName"
+            [(ngModel)]="fullName" [disabled]="isPlacingOrder"
             (input)="onFullNameInput()"
             placeholder="Enter your full name"
             autocomplete="name"
@@ -132,7 +145,7 @@
             id="phone"
             type="tel"
             name="phone"
-            [(ngModel)]="phone"
+            [(ngModel)]="phone" [disabled]="isPlacingOrder"
             (input)="onPhoneInput()"
             placeholder="10-digit mobile number"
             maxlength="10"
@@ -167,7 +180,7 @@
             id="address"
             type="text"
             name="address"
-            [(ngModel)]="address"
+            [(ngModel)]="address" [disabled]="isPlacingOrder"
             (input)="onAddressInput()"
             placeholder="Enter your address"
             autocomplete="street-address"
@@ -198,7 +211,7 @@
               id="city"
               type="text"
               name="city"
-              [(ngModel)]="city"
+              [(ngModel)]="city" [disabled]="isPlacingOrder"
               (input)="onCityInput()"
               placeholder="Enter your city"
               autocomplete="address-level2"
@@ -227,7 +240,7 @@
               id="pincode"
               type="text"
               name="pincode"
-              [(ngModel)]="pincode"
+              [(ngModel)]="pincode" [disabled]="isPlacingOrder"
               (input)="onPincodeInput()"
               placeholder="6-digit PIN code"
               maxlength="6"
@@ -246,6 +259,13 @@
         </div>
 
 
+        <div class="form-field">
+          <label for="state">State</label>
+          <input id="state" type="text" name="state" [(ngModel)]="state" [disabled]="isPlacingOrder"
+            (input)="onStateInput()" placeholder="Enter your state" autocomplete="address-level1">
+          @if (submitted && !isValidState()) { <small class="error">Enter a valid state</small> }
+        </div>
+
         <!-- Offered only for a complete address that is not saved yet -->
         @if (isNewAddress()) {
 
@@ -255,39 +275,14 @@
               <input
                 type="checkbox"
                 name="saveThisAddress"
-                [(ngModel)]="saveThisAddress"
+                [(ngModel)]="saveThisAddress" [disabled]="isPlacingOrder"
               >
-              <span>Save this address for next time</span>
+              <span>Save this address to my profile before checkout</span>
             </label>
 
-            @if (saveThisAddress) {
-
-              <div class="type-chips" role="radiogroup" aria-label="Address type">
-
-                <button
-                  type="button"
-                  role="radio"
-                  [class.active]="saveAddressType === 'Home'"
-                  [attr.aria-checked]="saveAddressType === 'Home'"
-                  (click)="saveAddressType = 'Home'"
-                >
-                  Home
-                </button>
-
-                <button
-                  type="button"
-                  role="radio"
-                  [class.active]="saveAddressType === 'Work'"
-                  [attr.aria-checked]="saveAddressType === 'Work'"
-                  (click)="saveAddressType = 'Work'"
-                >
-                  Work
-                </button>
-
-              </div>
-
+            @if (submitted && !saveThisAddress) {
+              <small class="error">A saved address is required for checkout.</small>
             }
-
           </div>
 
         }
@@ -318,8 +313,8 @@
           <button
             type="button"
             class="payment-option"
-            [class.selected]="paymentMethod === 'Card'"
-            (click)="paymentMethod = 'Card'"
+            [class.selected]="paymentMethod === 'Razorpay'"
+            [disabled]="isPlacingOrder" (click)="paymentMethod = 'Razorpay'"
           >
 
            <span class="payment-icon">
@@ -330,39 +325,12 @@
   </svg>
 </span>
             <span class="payment-option-content">
-              <strong>Card</strong>
-              <small>Credit or debit card</small>
+              <strong>Online payment</strong>
+              <small>Card / UPI via Razorpay (Test Mode)</small>
             </span>
 
             <span class="payment-check">
-              {{ paymentMethod === 'Card' ? '✓' : '' }}
-            </span>
-
-          </button>
-
-
-          <button
-            type="button"
-            class="payment-option"
-            [class.selected]="paymentMethod === 'UPI'"
-            (click)="paymentMethod = 'UPI'"
-          >
-
-           <span class="payment-icon">
-  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-    <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-      <rect x="7" y="3" width="10" height="18" rx="2.2"/><path d="M11 17.5h2"/>
-    </g>
-  </svg>
-</span>
-
-            <span class="payment-option-content">
-              <strong>UPI</strong>
-              <small>Pay using UPI</small>
-            </span>
-
-            <span class="payment-check">
-              {{ paymentMethod === 'UPI' ? '✓' : '' }}
+              {{ paymentMethod === 'Razorpay' ? '✓' : '' }}
             </span>
 
           </button>
@@ -372,7 +340,7 @@
             type="button"
             class="payment-option"
             [class.selected]="paymentMethod === 'COD'"
-            (click)="paymentMethod = 'COD'"
+            [disabled]="isPlacingOrder" (click)="paymentMethod = 'COD'"
           >
 
            <span class="payment-icon">
@@ -404,16 +372,10 @@
         }
 
 
-        <!-- This is a demo store: nothing is charged and no card or UPI
-             details are collected -->
-
-        @if (paymentMethod === 'Card' || paymentMethod === 'UPI') {
-
+        @if (paymentMethod === 'Razorpay') {
           <p class="payment-note">
-            <strong>Demo store:</strong> no real payment is taken, and no card or
-            UPI details are needed. Your order is simply placed.
+            <strong>Test Mode:</strong> payment is handled securely by Razorpay. The order is confirmed only after backend verification.
           </p>
-
         } @else if (paymentMethod === 'COD') {
 
           <p class="payment-note">
@@ -423,7 +385,7 @@
         }
 
       </div>
-
+      }
     </div>
 
 
@@ -442,6 +404,9 @@
       </div>
 
 
+      @if (!attempt) {
+      @if (itemsBusy) { <p class="field-hint">Loading current items...</p> }
+      @if (itemsError) { <p class="error" role="alert">{{ itemsError }}</p><button type="button" (click)="refreshItems()">Refresh items</button> }
       @if (cartItems | async; as items) {
 
         <div class="order-items">
@@ -464,7 +429,7 @@
                     <img
                       [src]="item.product.image"
                       [alt]="item.product.name"
-                      loading="lazy"
+                      loading="lazy" (error)="handleImageError($event)"
                     >
                   </a>
 
@@ -486,7 +451,7 @@
                   </h3>
 
                   <p class="order-quantity">
-                    Qty: {{ item.quantity }}
+                    Qty: {{ item.quantity }} @if (!item.isAvailable) { <small class="error">Unavailable</small> }
                   </p>
 
                 </div>
@@ -494,7 +459,7 @@
               </div>
 
               <span class="order-price">
-             ₹{{ (item.product.price * item.quantity).toLocaleString('en-US') }}
+             {{ item.product.price * item.quantity | currency:'INR':'symbol':'1.2-2' }}
               </span>
 
             </div>
@@ -514,7 +479,7 @@
         <span>Subtotal</span>
 
         <span>
-         ₹{{ (cartTotal | async)?.toLocaleString('en-US') }}
+         {{ cartTotal | async | currency:'INR':'symbol':'1.2-2' }}
         </span>
 
       </div>
@@ -534,25 +499,28 @@
       <div class="summary-divider"></div>
 
 
+      }
       <div class="total">
 
         <span>Total</span>
 
         <strong>
-          ₹{{ cartTotal | async }}
+          {{ (attempt ? attempt.request.expectedTotal : (cartTotal | async)) | currency:'INR':'symbol':'1.2-2' }}
         </strong>
 
       </div>
 
 
+      @if (storageError || error) { <p class="error" role="alert">{{ storageError || error }}</p> }
+      @if (storageError) { <a routerLink="/order">Check My Orders</a> }
       <button
         type="button"
         class="place-order-btn"
-        [disabled]="isPlacingOrder"
+        [disabled]="isPlacingOrder || !!storageError || (!attempt && (itemsBusy || !!itemsError || addressBusy()))"
         (click)="placeOrder()"
       >
 
-        {{ isPlacingOrder ? 'Placing Order...' : 'Place Order' }}
+        {{ isPlacingOrder ? 'Please wait...' : attempt?.verificationPending ? 'Check payment status' : attempt ? 'Resume checkout' : 'Place Order' }}
 
         @if (!isPlacingOrder) {
           <span>→</span>
@@ -561,6 +529,9 @@
       </button>
 
 
+      @if (attempt?.rejected) {
+        <button type="button" class="place-order-btn" [disabled]="isPlacingOrder" (click)="resetRejectedCheckout()">Review rejected checkout</button>
+      }
       <div class="secure-checkout">
 
         <span>✓</span>

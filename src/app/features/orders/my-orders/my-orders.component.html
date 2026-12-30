@@ -127,12 +127,12 @@
 
             <div class="meta-item">
               <span class="meta-label">TOTAL</span>
-              <span class="meta-value">{{ order.total | currency:'INR':'symbol':'1.0-0' }}</span>
+              <span class="meta-value">{{ order.totalAmount | currency:'INR':'symbol':'1.2-2' }}</span>
             </div>
 
             <div class="meta-item meta-ship">
               <span class="meta-label">SHIP TO</span>
-              <span class="meta-value">{{ order.fullName }}</span>
+              <span class="meta-value">{{ order.deliveryAddress }}</span>
             </div>
 
             <div class="meta-item meta-order">
@@ -147,201 +147,59 @@
           <div class="order-status">
 
             <div>
-              @switch (order.status) {
-                @case ('Pending') { <h2 class="status-headline">Order placed</h2><p class="status-sub">We'll confirm it shortly.</p> }
-                @case ('Processing') { <h2 class="status-headline">Being prepared</h2><p class="status-sub">Your watch is being packed.</p> }
-                @case ('Shipped') { <h2 class="status-headline">On its way</h2><p class="status-sub">Your order has been shipped.</p> }
-                @case ('Delivered') {
-                  <h2 class="status-headline">
-                    Delivered@if (order.deliveredAt) { on {{ order.deliveredAt | date:'d MMM' }} }
-                  </h2>
-                  @if (returnDeadline(order); as deadline) {
-                    <p class="status-sub">Returns accepted until {{ deadline | date:'d MMM' }}.</p>
-                  }
-                }
-                @case ('Cancelled') { <h2 class="status-headline">Cancelled</h2> }
+              <h2 class="status-headline">{{ statusText(order.status) }}</h2>
+              @if (order.status === 'Pending' && order.paymentMethod === 'Razorpay') {
+                <p class="status-sub">Awaiting payment verification.</p>
               }
+              <p class="status-sub">Payment: {{ order.paymentStatus }}</p>
             </div>
-
-            <span class="chip" [class]="'status-' + order.status.toLowerCase()">
-              <span class="chip-dot"></span>
-              {{ order.status }}
+            <span class="chip" [class]="statusClass(order)">
+              <span class="chip-dot"></span>{{ statusText(order.status) }}
             </span>
-
           </div>
-
-
-          @if (order.status === 'Cancelled') {
-
-            <div class="note note-cancel">
-              <strong>
-                @if (order.cancelledBy === 'user') {
-                  You cancelled this order
-                } @else {
-                  This order was cancelled by the store
-                }
-                @if (order.cancelledAt) {
-                  <span class="note-date">· {{ order.cancelledAt | date:'d MMM y' }}</span>
-                }
-              </strong>
-              @if (order.cancelNote && order.cancelNote !== 'Cancelled by you') {
-                <p>Reason: {{ order.cancelNote }}</p>
-              }
-            </div>
-
-          } @else {
-
+          @if (flow.includes(order.status)) {
             <div class="tracker" role="list" aria-label="Order progress">
               @for (step of flow; track step; let i = $index) {
-                <div
-                  class="tracker-step"
-                  role="listitem"
-                  [class.done]="i <= stepIndex(order)"
-                  [class.current]="i === stepIndex(order)"
-                >
-                  <span class="tracker-dot"></span>
-                  <span class="tracker-label">{{ step }}</span>
+                <div class="tracker-step" role="listitem" [class.done]="i <= flow.indexOf(order.status)"
+                  [class.current]="i === flow.indexOf(order.status)">
+                  <span class="tracker-dot"></span><span class="tracker-label">{{ statusText(step) }}</span>
                 </div>
               }
             </div>
-
-          }
-
-
-          <!-- Return asked for the WHOLE order (orders made before per-item returns) -->
-          @if (order.returnRequest; as rr) {
-            <div class="note note-return">
-              <strong>Return requested for this order <span class="note-date">· {{ rr.requestedAt | date:'d MMM y' }}</span></strong>
-              <p>{{ rr.reason }}</p>
-              <span class="chip" [class]="returnStatusClass(rr.status)">{{ rr.status }}</span>
-              @if (rr.status === 'Rejected') {
-                <p class="rejected">{{ rr.adminNote || 'No reason was provided.' }}</p>
+          } @else if (returnFlow.includes(order.status)) {
+            <div class="tracker" role="list" aria-label="Return progress">
+              @for (step of returnFlow; track step; let i = $index) {
+                <div class="tracker-step" role="listitem" [class.done]="i <= returnFlow.indexOf(order.status)"
+                  [class.current]="i === returnFlow.indexOf(order.status)">
+                  <span class="tracker-dot"></span><span class="tracker-label">{{ statusText(step) }}</span>
+                </div>
               }
             </div>
           }
-
-
-          <!-- The watches -->
           <ul class="lines">
-
-            @for (item of order.items; track item.product.id) {
-
-              <li class="line" [class.line-cancelled]="item.cancelled">
-
-                <a
-                  class="line-image"
-                  [routerLink]="['/products', item.product.id]"
-                  [attr.aria-label]="'View ' + item.product.name"
-                >
-                  <img [src]="item.product.image" [alt]="item.product.name" loading="lazy">
+            @for (item of order.items; track item.productId) {
+              <li class="line" [class.line-cancelled]="order.status === 'Cancelled'">
+                <a class="line-image" [routerLink]="['/products', item.productId]" [attr.aria-label]="'View ' + item.productName">
+                  <img [src]="item.imageUrl || placeholder" [alt]="item.productName" (error)="handleImageError($event)" loading="lazy">
                 </a>
-
                 <div class="line-info">
-
-                  <a class="line-name" [routerLink]="['/products', item.product.id]">
-                    {{ item.product.name }}
-                  </a>
-
-                  @if (item.product.brand) {
-                    <span class="line-brand">{{ item.product.brand }}</span>
-                  }
-
+                  <a class="line-name" [routerLink]="['/products', item.productId]">{{ item.productName }}</a>
                   <span class="line-price">
-                    {{ item.quantity }} × {{ item.product.price | currency:'INR':'symbol':'1.0-0' }}
-                    <strong>= {{ item.product.price * item.quantity | currency:'INR':'symbol':'1.0-0' }}</strong>
+                    {{ item.quantity }} × {{ item.unitPrice | currency:'INR':'symbol':'1.2-2' }}
+                    <strong>= {{ item.totalPrice | currency:'INR':'symbol':'1.2-2' }}</strong>
                   </span>
-
-                  <span class="chip chip-small" [class]="itemState(order, item).cssClass">
-                    {{ itemState(order, item).label }}
-                  </span>
-
-                  <!-- one item cancelled out of a bigger order -->
-                  @if (item.cancelled && order.status !== 'Cancelled') {
-                    <p class="line-note">
-                      Cancelled by {{ item.cancelled.by === 'user' ? 'you' : 'the store' }}
-                      · {{ item.cancelled.at | date:'d MMM' }}
-                      @if (item.cancelled.note && item.cancelled.note !== 'Cancelled by you') {
-                        <br>Reason: {{ item.cancelled.note }}
-                      }
-                    </p>
-                  }
-
-                  <!-- this item's return -->
-                  @if (item.returnRequest; as rr) {
-
-                    <div class="line-return">
-
-                      <p class="line-note">
-                        Return requested · {{ rr.requestedAt | date:'d MMM' }}<br>
-                        Reason: {{ rr.reason }}
-                      </p>
-
-                      @if (rr.status === 'Rejected') {
-                        <p class="rejected">
-                          <strong>Return rejected.</strong> {{ rr.adminNote || 'No reason was provided.' }}
-                        </p>
-                      } @else {
-                        <div class="tracker tracker-small" role="list" aria-label="Return progress">
-                          @for (step of returnFlow; track step; let i = $index) {
-                            <div
-                              class="tracker-step"
-                              role="listitem"
-                              [class.done]="i <= returnStepIndex(rr.status)"
-                              [class.current]="i === returnStepIndex(rr.status)"
-                            >
-                              <span class="tracker-dot"></span>
-                              <span class="tracker-label">{{ step }}</span>
-                            </div>
-                          }
-                        </div>
-                      }
-
-                    </div>
-
-                  }
-
                 </div>
-
-                <!-- What can be done with this one watch -->
                 <div class="line-actions">
-
-                  @if (canCancelItem(order, item)) {
-                    <button type="button" class="btn-outline btn-danger-outline" (click)="askCancel(order, item)">
-                      {{ cancelLabel(order) }}
-                    </button>
+                  @if (order.status === 'Delivered') {
+                    <a class="btn-outline" [routerLink]="['/products', item.productId]" fragment="reviews">Write a review</a>
                   }
-
-                  @if (canReturnItem(order, item)) {
-                    <button type="button" class="btn-outline" (click)="askReturn(order, item)">
-                      Return item
-                    </button>
+                  @if (['Delivered', 'Cancelled', 'Returned'].includes(order.status)) {
+                    <a class="btn-outline" [routerLink]="['/products', item.productId]">Buy it again</a>
                   }
-
-                  @if (order.status === 'Delivered' && !item.cancelled) {
-                    <a
-                      class="btn-outline"
-                      [routerLink]="['/products', item.product.id]"
-                      fragment="reviews"
-                    >
-                      Write a review
-                    </a>
-                  }
-
-                  @if (order.status === 'Delivered' || order.status === 'Cancelled' || item.cancelled) {
-                    <a class="btn-outline" [routerLink]="['/products', item.product.id]">
-                      Buy it again
-                    </a>
-                  }
-
                 </div>
-
               </li>
-
             }
-
           </ul>
-
-
           <!-- Details + whole-order action -->
           <footer class="order-foot">
 
@@ -355,65 +213,40 @@
               <span aria-hidden="true">{{ isExpanded(order) ? '▴' : '▾' }}</span>
             </button>
 
-            @if (canCancelAll(order)) {
-              <button type="button" class="btn-outline btn-danger-outline" (click)="askCancel(order, null)">
-                Cancel entire order
-              </button>
-            }
-
+            <div class="line-actions">
+              @if (canCancel(order)) {
+                <button type="button" class="btn-outline btn-danger-outline" [disabled]="busy()" (click)="askCancel(order)">
+                  {{ order.status === 'Cancelling' ? 'Resume cancellation' : 'Cancel entire order' }}
+                </button>
+              }
+              @if (canReturn(order)) {
+                <button type="button" class="btn-outline" [disabled]="busy()" (click)="askReturn(order)">Return entire order</button>
+              }
+              @if (canReconcile(order)) {
+                <button type="button" class="btn-outline" [disabled]="busy()" (click)="reconcile(order)">Check payment status</button>
+                @if (hasSavedCheckout(order)) {
+                  <a class="btn-outline" routerLink="/checkout">Resume checkout</a>
+                }
+              }
+            </div>
           </footer>
-
-
           @if (isExpanded(order)) {
-
             <div class="details">
-
               <div class="details-block">
                 <span class="meta-label">DELIVERY ADDRESS</span>
-                <p><strong>{{ order.fullName }}</strong></p>
-                <p>{{ order.address }}</p>
-                <p>{{ order.city }} - {{ order.pincode }}</p>
-                @if (order.phone) {
-                  <p>+91 {{ order.phone }}</p>
-                }
+                <p>{{ order.deliveryAddress }}</p>
               </div>
-
               <div class="details-block">
                 <span class="meta-label">PAYMENT</span>
                 <p><strong>{{ order.paymentMethod === 'COD' ? 'Cash on Delivery' : order.paymentMethod }}</strong></p>
-                <p class="muted">
-                  @if (order.paymentMethod === 'COD') {
-                    You only pay for the items you keep.
-                  } @else {
-                    Refunds go back to your original payment method.
-                  }
-                </p>
+                <p class="muted">{{ order.paymentStatus }}</p>
               </div>
-
               <div class="details-block">
                 <span class="meta-label">ORDER SUMMARY</span>
-
-                <p class="sum-row">
-                  <span>Order total</span>
-                  <span>{{ order.total | currency:'INR':'symbol':'1.0-0' }}</span>
-                </p>
-
-                @if (hasRefund(order)) {
-                  <p class="sum-row refund">
-                    <span>Cancelled / refunded</span>
-                    <span>− {{ order.refundedTotal! | currency:'INR':'symbol':'1.0-0' }}</span>
-                  </p>
-                  <p class="sum-row sum-net">
-                    <span>Net amount</span>
-                    <span>{{ orderNetTotal(order) | currency:'INR':'symbol':'1.0-0' }}</span>
-                  </p>
-                }
+                <p class="sum-row"><span>Order total</span><span>{{ order.totalAmount | currency:'INR':'symbol':'1.2-2' }}</span></p>
               </div>
-
             </div>
-
           }
-
         </article>
 
       }
@@ -429,25 +262,19 @@
   }
 
 
-  <!-- Popups -->
   @if (cancelTarget(); as target) {
-    <app-cancel-item-dialog
-      [heading]="target.item ? 'Cancel ' + target.item.product.name + '?' : 'Cancel order #' + target.order.id + '?'"
-      [sub]="target.item ? 'Only this watch is cancelled. The rest of the order stays as it is. This cannot be undone.' : 'Every item still in this order will be cancelled. This cannot be undone.'"
-      [confirmLabel]="target.item ? cancelLabel(target.order) : 'Cancel entire order'"
-      [busy]="busy()"
-      (confirmed)="confirmCancel($event)"
-      (closed)="cancelTarget.set(null)"
+    <app-confirmation-dialog
+      [title]="'Cancel order #' + target.id + '?'"
+      message="Every item in this order will be cancelled if the server allows it."
+      (confirmed)="confirmCancel()"
+      (cancelled)="cancelTarget.set(null)"
     />
   }
-
   @if (returnTarget(); as target) {
     <app-return-request-dialog
-      [orderId]="target.order.id!"
-      [productName]="target.item.product.name"
+      [orderId]="target.id"
       (requested)="submitReturn($event)"
       (closed)="returnTarget.set(null)"
     />
   }
-
 </section>

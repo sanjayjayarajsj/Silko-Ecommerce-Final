@@ -300,7 +300,7 @@ export class ProductDetailsComponent {
     if (userId === null) return;
 
     this.buyNowService.setItem(current, 1);
-    this.router.navigate(['/checkout']);
+    this.router.navigate(['/checkout'], { queryParams: { buyNow: current.id } });
   }
 
   // ---------- reviews ----------

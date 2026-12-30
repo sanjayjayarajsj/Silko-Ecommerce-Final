@@ -1,6 +1,7 @@
 <div class="success-page">
 
   <div class="success-card">
+    @if (confirmed && order) {
 
     <!-- Success Icon -->
 
@@ -43,14 +44,14 @@
 
     <div class="order-information">
 
-      @if (orderId) {
+      @if (order.id) {
 
         <div class="order-info-item">
 
           <span>ORDER ID</span>
 
           <strong>
-            #{{ orderId }}
+            #{{ order.id }}
           </strong>
 
         </div>
@@ -58,14 +59,14 @@
       }
 
 
-      @if (paymentMethod) {
+      @if (order.paymentMethod) {
 
         <div class="order-info-item">
 
           <span>PAYMENT</span>
 
           <strong>
-            {{ paymentMethod }}
+            {{ order.paymentMethod === 'COD' ? 'Cash on Delivery' : order.paymentMethod }} · {{ order.paymentStatus }}
           </strong>
 
         </div>
@@ -77,7 +78,7 @@
 
     <!-- Ordered Items -->
 
-    @if (items.length > 0) {
+    @if (order.items.length > 0) {
 
       <div class="ordered-items">
 
@@ -86,15 +87,15 @@
         </div>
 
 
-        @for (item of items; track item.product.id) {
+        @for (item of order.items; track item.productId) {
 
           <div class="ordered-item">
 
             <div class="ordered-item-image">
 
               <img
-                [src]="item.product.image"
-                [alt]="item.product.name"
+                [src]="item.imageUrl || placeholder" (error)="handleImageError($event)"
+                [alt]="item.productName"
                 loading="lazy"
               >
 
@@ -103,12 +104,9 @@
 
             <div class="ordered-item-details">
 
-              <p class="ordered-item-brand">
-                {{ item.product.brand }}
-              </p>
 
               <p class="ordered-item-name">
-                {{ item.product.name }}
+                {{ item.productName }}
               </p>
 
               <p class="ordered-item-qty">
@@ -119,7 +117,7 @@
 
 
             <p class="ordered-item-price">
-              {{ item.product.price * item.quantity | currency:'INR':'symbol':'1.0-0' }}
+              {{ item.totalPrice | currency:'INR':'symbol':'1.2-2' }}
             </p>
 
           </div>
@@ -133,16 +131,16 @@
 
     <!-- Total -->
 
-    @if (total) {
+    @if (order.totalAmount) {
 
       <div class="total-section">
 
         <span>
-          Total Paid
+          {{ order.paymentStatus === 'Paid' ? 'Total paid' : 'Amount due on delivery' }}
         </span>
 
         <strong>
-          {{ total | currency:'INR':'symbol':'1.0-0' }}
+          {{ order.totalAmount | currency:'INR':'symbol':'1.2-2' }}
         </strong>
 
       </div>
@@ -181,6 +179,13 @@
 
     </div>
 
+    } @else {
+      <h1>{{ loading ? 'Checking order...' : 'Order status' }}</h1>
+      @if (!loading) {
+        <p class="success-message" role="status">{{ error || (order ? 'Order #' + order.id + ': ' + order.status + ' · Payment: ' + order.paymentStatus : 'Order not available.') }}</p>
+        <a routerLink="/order" class="orders-link">View my orders</a>
+      }
+    }
   </div>
 
 </div>
