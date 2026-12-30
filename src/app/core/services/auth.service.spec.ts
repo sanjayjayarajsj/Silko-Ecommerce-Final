@@ -1,9 +1,10 @@
+import { PLATFORM_ID, provideExperimentalZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient, HttpClient, withInterceptors } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { provideRouter, Router } from '@angular/router';
 import { provideMockStore } from '@ngrx/store/testing';
-import { AuthService } from './auth.service';
+import { AuthService, AUTH_BROWSER_LOCKS } from './auth.service';
 import { ToastService } from './toast.service';
 import { authInterceptor } from '../interceptors/auth.interceptor';
 import { API_URL, USER_API_URL } from '../config/api.config';
@@ -17,15 +18,21 @@ describe('Day 11 authentication', () => {
   const profileUrl = `${USER_API_URL}/profile`;
   const user: AuthResponse = {
     id: 1, name: 'Example', email: 'test@example.invalid', role: 'User',
-    accessToken: 'access-1', refreshToken: 'refresh-1'
+    accessToken: 'access-1'
   };
-  const rotated = { ...user, accessToken: 'access-2', refreshToken: 'refresh-2' };
+  const rotated = { ...user, accessToken: 'access-2' };
   const envelope = (data: unknown) => ({ success: true, message: 'OK', data, errors: null });
 
   beforeEach(() => {
-    sessionStorage.removeItem('silko.session.v1');
+    if (typeof window !== 'undefined') {
+      sessionStorage.removeItem('silko.session.v1');
+      localStorage.removeItem('silko.logoutPending.v2');
+    }
     TestBed.configureTestingModule({
       providers: [
+        provideExperimentalZonelessChangeDetection(),
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        { provide: AUTH_BROWSER_LOCKS, useValue: false },
         provideHttpClient(withInterceptors([authInterceptor])),
         provideHttpClientTesting(), provideRouter([]), provideMockStore(),
         { provide: ToastService, useValue: { show: jasmine.createSpy('show') } }
@@ -37,14 +44,20 @@ describe('Day 11 authentication', () => {
   });
   afterEach(() => {
     backend.verify();
-    sessionStorage.removeItem('silko.session.v1');
+    TestBed.resetTestingModule();
+    if (typeof window !== 'undefined') {
+      sessionStorage.removeItem('silko.session.v1');
+      localStorage.removeItem('silko.logoutPending.v2');
+    }
   });
 
   function login(value = user): void {
     service.login(value.email, 'examplePassword').subscribe();
-    const req = backend.expectOne(authUrl + '/login');
+    const req = backend.expectOne(authUrl + '/browser/login');
     expect(req.request.method).toBe('POST');
     expect(req.request.headers.has('Authorization')).toBeFalse();
+    expect(req.request.withCredentials).toBeTrue();
+    expect(req.request.headers.get('X-Silko-Browser')).toBe('1');
     req.flush(envelope(value));
   }
 
@@ -79,9 +92,9 @@ describe('Day 11 authentication', () => {
     login();
     http.get(profileUrl).subscribe({ error: () => {} });
     backend.expectOne(profileUrl).flush(null, { status: 401, statusText: 'Unauthorized' });
-    backend.expectOne(authUrl + '/refresh').flush(null, { status: 401, statusText: 'Unauthorized' });
+    backend.expectOne(authUrl + '/browser/refresh').flush(null, { status: 401, statusText: 'Unauthorized' });
     expect(service.isLoggedIn()).toBeFalse();
-    expect(sessionStorage.getItem('silko.session.v1')).toBeNull();
+    if (typeof window !== 'undefined') expect(sessionStorage.getItem('silko.session.v1')).toBeNull();
   });
 
   it('does not restore a session after a logout during refresh', () => {
@@ -89,18 +102,17 @@ describe('Day 11 authentication', () => {
     login();
     http.get(profileUrl).subscribe({ error: () => {} });
     backend.expectOne(profileUrl).flush(null, { status: 401, statusText: 'Unauthorized' });
-    const refresh = backend.expectOne(authUrl + '/refresh');
+    const refresh = backend.expectOne(authUrl + '/browser/refresh');
     service.logout();
-    const logout = backend.expectOne(authUrl + '/logout');
-    logout.flush(envelope(null));
+    backend.expectNone(authUrl + '/browser/logout');
     refresh.flush(envelope(rotated));
-    const revokeRotated = backend.expectOne(authUrl + '/logout');
-    expect(revokeRotated.request.body).toEqual({ refreshToken: 'refresh-2' });
-    revokeRotated.flush(envelope(null));
+    const logout = backend.expectOne(authUrl + '/browser/logout');
+    expect(logout.request.body).toEqual({});
+    logout.flush(envelope(null));
     expect(service.isLoggedIn()).toBeFalse();
   });
 
-  it('stores real login response and normalizes the admin role', () => {
+  it('keeps real login response in memory and normalizes the admin role', () => {
     login({ ...user, role: 'Admin' });
     expect(service.isAdmin()).toBeTrue();
     expect(service.getRole()).toBe('admin');
@@ -117,8 +129,9 @@ describe('Day 11 authentication', () => {
       expect(req.request.headers.get('Authorization')).toBe('Bearer access-1');
       req.flush(null, { status: 401, statusText: 'Unauthorized' });
     });
-    const refresh = backend.expectOne(authUrl + '/refresh');
-    expect(refresh.request.body).toEqual({ refreshToken: 'refresh-1' });
+    const refresh = backend.expectOne(authUrl + '/browser/refresh');
+    expect(refresh.request.body).toEqual({});
+    expect(refresh.request.withCredentials).toBeTrue();
     expect(refresh.request.headers.has('Authorization')).toBeFalse();
     refresh.flush(envelope(rotated));
 
@@ -129,8 +142,9 @@ describe('Day 11 authentication', () => {
       req.flush(envelope({}));
     });
     service.logout();
-    const logout = backend.expectOne(authUrl + '/logout');
-    expect(logout.request.body).toEqual({ refreshToken: 'refresh-2' });
+    const logout = backend.expectOne(authUrl + '/browser/logout');
+    expect(logout.request.body).toEqual({});
+    expect(logout.request.withCredentials).toBeTrue();
     expect(service.isLoggedIn()).toBeFalse();
     logout.flush(envelope(null));
   });
@@ -140,7 +154,7 @@ describe('Day 11 authentication', () => {
     let failed = false;
     http.put(profileUrl, { name: 'Changed' }).subscribe({ error: () => failed = true });
     backend.expectOne(profileUrl).flush(null, { status: 401, statusText: 'Unauthorized' });
-    backend.expectOne(authUrl + '/refresh').flush(envelope(rotated));
+    backend.expectOne(authUrl + '/browser/refresh').flush(envelope(rotated));
     backend.expectNone(profileUrl);
     expect(service.getAccessToken()).toBe('access-2');
     expect(failed).toBeTrue();
@@ -151,8 +165,38 @@ describe('Day 11 authentication', () => {
     const url = USER_API_URL + '/admin/dashboard';
     http.get(url).subscribe({ error: () => {} });
     backend.expectOne(url).flush(null, { status: 403, statusText: 'Forbidden' });
-    backend.expectNone(authUrl + '/refresh');
+    backend.expectNone(authUrl + '/browser/refresh');
     expect(service.isLoggedIn()).toBeTrue();
+  });
+
+  it('restores the session from the cookie before first navigation', () => {
+    expect(service.isLoggedIn()).toBeFalse();
+    service.restoreSession().subscribe();
+    const request = backend.expectOne(authUrl + '/browser/refresh');
+    expect(request.request.body).toEqual({});
+    expect(request.request.withCredentials).toBeTrue();
+    expect(request.request.headers.get('X-Silko-Browser')).toBe('1');
+    request.flush(envelope(user));
+    expect(service.isLoggedIn()).toBeTrue();
+    expect(service.getAccessToken()).toBe('access-1');
+    service.restoreSession().subscribe();
+    backend.expectNone(authUrl + '/browser/refresh');
+  });
+
+  it('allows anonymous startup when no refresh cookie exists', () => {
+    service.restoreSession().subscribe();
+    backend.expectOne(authUrl + '/browser/refresh').flush(null,
+      { status: 401, statusText: 'Unauthorized' });
+    expect(service.isLoggedIn()).toBeFalse();
+  });
+
+  it('does not persist credentials even if an unexpected token field arrives', () => {
+    login({ ...user, refreshToken: 'should-not-be-saved' } as AuthResponse);
+    expect(service.getAccessToken()).toBe('access-1');
+    if (typeof window !== 'undefined') {
+      expect(sessionStorage.getItem('silko.session.v1')).toBeNull();
+      expect(localStorage.getItem('token')).toBeNull();
+    }
   });
 
   it('blocks old mock routes without sending a token', () => {

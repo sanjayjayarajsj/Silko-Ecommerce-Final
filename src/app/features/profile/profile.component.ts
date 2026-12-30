@@ -171,7 +171,6 @@ logout(): void {
 
   this.showLogoutDialog = false;
 
-  this.toast.show('Logged out successfully');
   this.router.navigate(['/home']);
 }
 

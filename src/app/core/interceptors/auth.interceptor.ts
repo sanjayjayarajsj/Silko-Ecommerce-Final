@@ -33,7 +33,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
     }));
   }
 
-  // Public authentication endpoints use credentials/OTP/refresh token in the body.
+  // Public authentication endpoints use credentials/OTP or an HttpOnly refresh cookie.
   // In particular, refresh must never invoke this interceptor recursively.
   if (req.url.startsWith(`${USER_API_URL}/auth/`) || isPublicRead) return next(req);
 

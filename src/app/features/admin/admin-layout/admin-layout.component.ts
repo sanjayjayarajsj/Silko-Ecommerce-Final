@@ -29,7 +29,6 @@ export class AdminLayoutComponent {
   logout(): void {
     this.showLogoutDialog = false;
     this.authService.logout();
-    this.toast.show('Logged out successfully');
     this.router.navigate(['/login']);
   }
 }

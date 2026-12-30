@@ -4,5 +4,4 @@ export interface AuthResponse {
   email: string;
   role: 'User' | 'Admin';
   accessToken: string;
-  refreshToken: string;
 }

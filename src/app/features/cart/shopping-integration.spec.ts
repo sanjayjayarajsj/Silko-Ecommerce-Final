@@ -1,3 +1,4 @@
+import { provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
@@ -6,7 +7,7 @@ import { Subject } from 'rxjs';
 import { CartService } from './cart.service';
 import { WishlistService } from '../wishlist/wishlist.service';
 import { AddressService } from '../address/address.service';
-import { AuthService } from '../../core/services/auth.service';
+import { AuthService, AUTH_BROWSER_LOCKS } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { ORDER_API_URL, USER_API_URL } from '../../core/config/api.config';
 import { CartEffects } from '../../store/cart/cart.effects';
@@ -30,7 +31,9 @@ describe('Day 12 shopping and account HTTP contracts', () => {
   const addressDto = { id: 8, fullName: address.fullName, phone: address.phone, addressLine: address.address, city: address.city, state: address.state, pinCode: address.pincode, country: 'India', isDefault: true };
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
+      { provide: AUTH_BROWSER_LOCKS, useValue: false },
+      { provide: ToastService, useValue: { show: () => {} } }] });
     http = TestBed.inject(HttpTestingController);
     cart = TestBed.inject(CartService);
     wishlist = TestBed.inject(WishlistService);
@@ -123,7 +126,7 @@ describe('Day 12 shopping and account HTTP contracts', () => {
 
   it('updates own profile using PUT, preserving the stored picture, and changes password using its documented route', () => {
     auth.login('test@example.invalid', 'examplePassword').subscribe();
-    http.expectOne(USER_API_URL + '/auth/login').flush(envelope({ id: 3, name: 'Test Customer', email: 'test@example.invalid', role: 'User', accessToken: 'test-access', refreshToken: 'test-refresh' }));
+    http.expectOne(USER_API_URL + '/auth/browser/login').flush(envelope({ id: 3, name: 'Test Customer', email: 'test@example.invalid', role: 'User', accessToken: 'test-access' }));
     auth.updateName(3, 'Updated Customer').subscribe(user => expect(user.name).toBe('Updated Customer'));
     const profile = { id: 3, name: 'Test Customer', email: 'test@example.invalid', role: 'User', profilePicture: 'https://example.invalid/photo.png' };
     http.expectOne(profileUrl).flush(envelope(profile));
