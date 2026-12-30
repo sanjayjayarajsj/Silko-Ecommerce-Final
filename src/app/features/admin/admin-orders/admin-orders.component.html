@@ -3,7 +3,7 @@
   <div class="page-header">
     <div>
       <h1>Orders</h1>
-      <p class="subtitle">{{ filteredOrders.length }} of {{ allOrders.length }} orders</p>
+      <p class="subtitle">{{ totalCount }} matching orders</p>
     </div>
   </div>
 
@@ -26,16 +26,19 @@
 
     <select [(ngModel)]="paymentFilter" (ngModelChange)="onFilterChange()">
       <option value="All">All Payment Methods</option>
-      <option value="Card">Card</option>
-      <option value="UPI">UPI</option>
+      <option value="Razorpay">Razorpay</option>
       <option value="COD">Cash on Delivery</option>
     </select>
 
+    <select [(ngModel)]="paymentStatusFilter" (ngModelChange)="onFilterChange()">
+      <option value="All">All payment statuses</option>
+      @for (status of paymentStatuses; track status) { <option [value]="status">{{status}}</option> }
+    </select>
   </div>
 
   @if (loading) {
     <p class="loading">Loading...</p>
-  } @else {
+  } @else if(error){<p role="alert">{{error}}</p><button (click)="loadOrders()">Try again</button>} @else {
 
     <div class="table-wrap">
      <table class="orders-table admin-table">
@@ -55,36 +58,15 @@
           @for (order of pagedOrders; track order.id) {
             <tr>
              <td data-label="Order">#{{ order.id }}</td>
-             <td data-label="Customer">{{ order.fullName }}</td>
+             <td data-label="Customer">{{ order.customerName }}</td>
              <td data-label="Date">{{ order.createdAt | date:'d MMM y, h:mm a' }}</td>
-             <td data-label="Payment">{{ order.paymentMethod }}</td>
-              <td data-label="Total">₹{{ order.total }}</td>
-                            <td data-label="Status">
-                <select
-                  #statusSelect
-                  class="status-select"
-                  [class]="'status-' + order.status.toLowerCase()"
-                  (change)="changeStatus(order, statusSelect.value, statusSelect)"
-                  [disabled]="isStatusLocked(order.status)"
-                >
-                  @for (status of rowStatuses; track status) {
-                    <option
-                      [value]="status"
-                      [selected]="status === order.status"
-                      [disabled]="isOptionDisabled(order.status, status)"
-                    >{{ status }}</option>
-                  }
-                </select>
-                              
-           @if (returnSummary(order); as summary) {
-    <span class="return-badge">{{ summary }}</span>
-                }
-              </td>
+             <td data-label="Payment">{{ order.paymentMethod }} · {{order.paymentStatus}}</td>
+              <td data-label="Total">{{order.totalAmount|currency:'INR':'symbol':'1.2-2'}}</td>
+              <td data-label="Status"><span class="status-select" [class]="'status-' + order.status.toLowerCase()">{{order.status}}</span></td>
               <td class="actions-cell">
-                <a [routerLink]="['/admin/orders', order.id]">View</a>
-                @if (canCancelOrder(order.status)) {
-                  <button (click)="openCancel(order)">Cancel</button>
-                }
+                <a [routerLink]="['/admin/orders',order.id]">View</a>
+                @if(canShip(order)){<button [disabled]="busy" (click)="ask(order,'ship')">Ship</button>}
+                @if(canCancel(order)){<button [disabled]="busy" (click)="ask(order,'cancel')">{{order.status==='Cancelling'?'Resume cancellation':'Cancel'}}</button>}
               </td>
             </tr>
           } @empty {
@@ -106,21 +88,5 @@
     }
 
   }
-    @if (cancelTarget) {
-    <app-cancel-order-dialog
-      [orderId]="cancelTarget.id!"
-      (confirmed)="confirmCancel($event)"
-      (closed)="cancelTarget = null"
-    />
-  }
-@if (showStatusDialog && statusOrder && statusToChange) {
-
-  <app-confirmation-dialog
-    title="Change Order Status?"
-    [message]="'Mark order #' + statusOrder.id + ' as ' + statusToChange + '? You cannot go back to an earlier status.'"
-    (confirmed)="confirmStatusChange()"
-    (cancelled)="closeStatusDialog()"
-  />
-
-} 
+  @if(target){<app-confirmation-dialog [title]="target.action==='ship'?'Mark as shipped?':'Cancel whole order?'" [message]="'Confirm '+target.action+' for order #'+target.order.id+'. The server will validate this transition.'" (confirmed)="confirm()" (cancelled)="target=null"/>}
 </div>

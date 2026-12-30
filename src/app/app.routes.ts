@@ -130,6 +130,14 @@ export const routes: Routes = [
                         .then(m => m.AdminDeletedProductsComponent)
             },
             {
+                path: 'categories',
+                loadComponent: () => import('./features/admin/admin-categories/admin-categories.component').then(m => m.AdminCategoriesComponent)
+            },
+            {
+                path: 'inventory',
+                loadComponent: () => import('./features/admin/admin-inventory/admin-inventory.component').then(m => m.AdminInventoryComponent)
+            },
+            {
                 path: 'orders',
                 loadComponent: () =>
                     import('./features/admin/admin-orders/admin-orders.component')

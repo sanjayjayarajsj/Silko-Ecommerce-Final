@@ -1,0 +1,4 @@
+{
+  "extends": "./tsconfig.spec.json",
+  "include": ["src/app/features/admin/admin-day14.spec.ts", "src/**/*.d.ts"]
+}

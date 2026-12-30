@@ -1,0 +1,16 @@
+<div class="admin-products">
+  <div class="page-header"><div><h1>Categories</h1><p class="subtitle">Manage your product categories</p></div><a routerLink="/admin/products" class="add-btn">Products</a></div>
+  <div class="filters">
+    <input class="search-input" [(ngModel)]="name" maxlength="100" placeholder="Category name" [disabled]="busy">
+    <button class="add-btn" type="button" [disabled]="!name.trim()||busy||loading||!!error" (click)="save()">{{editId===null?'Add category':'Save category'}}</button>
+    @if(editId!==null){<button type="button" (click)="reset()">Cancel edit</button>}
+  </div>
+  @if(loading){<p class="loading">Loading...</p>}
+  @else if(error){<p role="alert">{{error}}</p><button (click)="load()">Try again</button>}
+  @else{
+    <div class="table-wrap"><table class="products-table admin-table"><thead><tr><th>ID</th><th>Name</th><th>Actions</th></tr></thead><tbody>
+    @for(c of categories;track c.id){<tr><td data-label="ID">{{c.id}}</td><td data-label="Name">{{c.name}}</td><td class="actions-cell"><button [disabled]="busy" (click)="edit(c)">Edit</button><button [disabled]="busy" (click)="remove(c)">Delete</button></td></tr>}
+    @empty{<tr><td colspan="3" class="empty-row">No categories.</td></tr>}
+    </tbody></table></div>
+  }
+</div>

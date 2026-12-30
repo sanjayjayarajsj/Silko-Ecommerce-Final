@@ -1,6 +1,11 @@
 import { Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { handleImageError } from '../../../shared/image-fallback';
+import { AdminApiService } from '../admin-api.service';
+import { apiErrorMessage } from '../../../core/models/api-response';
+import { Store } from '@ngrx/store';
+import { loadProducts } from '../../../store/products/products.actions';
 import { Product } from '../../products/product.model';
 import { ProductService } from '../../products/product.service';
 import { ToastService } from '../../../core/services/toast.service';
@@ -15,6 +20,9 @@ import { ConfirmationDialogComponent } from '../../../shared/confirmation-dialog
 export class AdminProductsComponent {
   private productService = inject(ProductService);
   private toast = inject(ToastService);
+  private admin = inject(AdminApiService);
+  private store = inject(Store);
+  error = ''; busy = false; handleImageError = handleImageError;
 
   loading = true;
 
@@ -38,12 +46,13 @@ productToDelete: Product | null = null;
 
   loadProducts() {
     this.loading = true;
-    this.productService.getProducts().subscribe(products => {
+    this.error = '';
+    this.productService.getProducts().subscribe({next: products => {
       this.allProducts = this.sortByBrandNewestFirst(products);
       this.categories = [...new Set(products.map(p => p.category))];
       this.applyFilters();
       this.loading = false;
-    });
+    }, error: e => { this.error = apiErrorMessage(e); this.loading = false; }});
   }
     // Keeps products grouped by brand (in the order each brand first appears),
   // and inside each brand shows the newest product (highest id) first.
@@ -112,17 +121,6 @@ productToDelete: Product | null = null;
     this.updatePagedProducts();
   }
 
-  // Quick stock edit directly from the table, without opening the full edit form.
-  updateStock(product: Product) {
-    if (product.stock < 0) {
-      product.stock = 0;
-    }
-
-    this.productService.updateProduct(product.id, { stock: product.stock }).subscribe(() => {
-      this.toast.show(`Stock updated for ${product.name}`);
-    });
-  }
-
 openDeleteDialog(product: Product): void {
   this.productToDelete = product;
   this.showDeleteDialog = true;
@@ -135,17 +133,11 @@ closeDeleteDialog(): void {
 deleteProduct(): void {
   const product = this.productToDelete;
 
-  if (!product) {
-    return;
-  }
-
-  this.productService.softDeleteProduct(product.id).subscribe(() => {
-    this.allProducts = this.allProducts.filter(p => p.id !== product.id);
-
-    this.applyFilters();
-    this.toast.show('Product moved to Deleted Products');
-
-    this.closeDeleteDialog();
+  if (!product || this.busy) return;
+  this.busy = true; this.closeDeleteDialog();
+  this.admin.deleteProduct(product.id).subscribe({
+    next: () => { this.busy = false; this.toast.show('Product deleted'); this.store.dispatch(loadProducts()); this.loadProducts(); },
+    error: e => { this.busy = false; this.toast.show(apiErrorMessage(e)); this.loadProducts(); }
   });
 }
 }

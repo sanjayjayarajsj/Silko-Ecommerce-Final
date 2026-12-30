@@ -2,8 +2,8 @@
 
   <div class="page-header">
     <div>
-      <h1>Users</h1>
-      <p class="subtitle">{{ filteredUsers.length }} of {{ allUsers.length }} users</p>
+      <h1>Customers</h1>
+      <p class="subtitle">{{ totalCount }} matching customers</p>
     </div>
   </div>
 
@@ -20,14 +20,14 @@
     <select [(ngModel)]="statusFilter" (ngModelChange)="onFilterChange()">
       <option value="All">All Statuses</option>
       <option value="Active">Active</option>
-      <option value="Inactive">Inactive</option>
+      <option value="Inactive">Blocked</option>
     </select>
 
   </div>
 
   @if (loading) {
     <p class="loading">Loading...</p>
-  } @else {
+  } @else if (error) { <p role="alert">{{ error }}</p><button (click)="loadUsers()">Try again</button> } @else {
 
     <div class="table-wrap">
      <table class="users-table admin-table">
@@ -35,7 +35,7 @@
           <tr>
             <th>Name</th>
             <th>Email</th>
-            <th>Role</th>
+            <th>Email verified</th>
             <th>Status</th>
             <th>Actions</th>
           </tr>
@@ -46,26 +46,16 @@
             <tr>
              <td data-label="Name">{{ user.name }}</td>
               <td data-label="Email">{{ user.email }}</td>
-             <td class="role-cell" data-label="Role">{{ user.role ?? 'user' }}</td>
+             <td data-label="Email verified">{{ user.isEmailVerified ? 'Yes' : 'No' }}</td>
               <td data-label="Status">
                 <span class="badge" [class.active]="isActive(user)" [class.inactive]="!isActive(user)">
-                  {{ isActive(user) ? 'Active' : 'Inactive' }}
+                  {{ isActive(user) ? 'Active' : 'Blocked' }}
                 </span>
               </td>
               <td class="actions-cell">
                 <a [routerLink]="['/admin/users', user.id]">View</a>
 
-                @if (user.id === currentUserId) {
-                  <span class="self-note">(you)</span>
-                } @else {
-                  <button
-                    [class.deactivate]="isActive(user)"
-                    [class.activate]="!isActive(user)"
-                    (click)="openStatusDialog(user)"
-                  >
-                    {{ isActive(user) ? 'Deactivate' : 'Activate' }}
-                  </button>
-                }
+                <button [disabled]="busy" [class.deactivate]="isActive(user)" [class.activate]="!isActive(user)" (click)="openStatusDialog(user)">{{ isActive(user) ? 'Block' : 'Unblock' }}</button>
               </td>
             </tr>
           } @empty {
@@ -87,13 +77,13 @@
     }
 
   }
-  @if (showStatusDialog && userToToggle) {
+  @if (userToToggle) {
 
   <app-confirmation-dialog
-    [title]="isActive(userToToggle) ? 'Deactivate Account?' : 'Activate Account?'"
+    [title]="isActive(userToToggle) ? 'Block Account?' : 'Unblock Account?'"
     [message]="isActive(userToToggle)
-      ? 'Are you sure you want to deactivate ' + userToToggle.name + '\'s account?'
-      : 'Are you sure you want to activate ' + userToToggle.name + '\'s account?'"
+      ? 'Are you sure you want to block ' + userToToggle.name + '\'s account?'
+      : 'Are you sure you want to unblock ' + userToToggle.name + '\'s account?'"
     (confirmed)="toggleActive()"
     (cancelled)="closeStatusDialog()"
   />

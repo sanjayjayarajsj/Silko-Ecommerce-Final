@@ -1,344 +1,124 @@
-import { Component, ViewChild, inject } from '@angular/core';
+import { Component, DestroyRef, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
-import { ProductService } from '../../products/product.service';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { HttpErrorResponse } from '@angular/common/http';
+import { forkJoin, Observable } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Store } from '@ngrx/store';
+import { loadProducts } from '../../../store/products/products.actions';
+import { ProductService, CategoryDto } from '../../products/product.service';
+import { AdminApiService } from '../admin-api.service';
+import { SaveProduct, AdminImage, AdminSpecification } from '../admin-api.model';
 import { ToastService } from '../../../core/services/toast.service';
-import { validateImageFile, fileToResizedDataUrl, } from '../../../shared/image-file';
-import { ImageCropperComponent, ImageTransform } from 'ngx-image-cropper';
-import { Product,ProductSpecs,SPEC_FIELDS } from '../../products/product.model';
-@Component({
-  selector: 'app-admin-product-form',
-  standalone: true,
-  imports: [FormsModule,ImageCropperComponent],
-  templateUrl: './admin-product-form.component.html',
-  styleUrl: './admin-product-form.component.css'
-})
+import { apiErrorMessage } from '../../../core/models/api-response';
+import { handleImageError } from '../../../shared/image-fallback';
+
+@Component({ selector:'app-admin-product-form', standalone:true, imports:[FormsModule,RouterLink],
+  templateUrl:'./admin-product-form.component.html', styleUrl:'./admin-product-form.component.css',
+  styles:['.product-form input[type=checkbox]{width:auto;} .product-form select{width:100%;padding:10px;border:1px solid var(--color-border);border-radius:var(--radius-sm);background:var(--color-white);font:inherit;} .product-form + .product-form{margin-top:20px;}'] })
 export class AdminProductFormComponent {
-  private route = inject(ActivatedRoute);
-  private router = inject(Router);
-  private productService = inject(ProductService);
-  private toast = inject(ToastService);
-
-  productId: number | null = null;
-  isEditMode = false;
-  loading = false;
-  saving = false;
-  submitted = false;
-
-  name = '';
-  brand = '';
-  category = '';
-  price: number | null = null;
-  stock: number | null = null;
-  description = '';
-  image = '';
-  image2 = '';
-    // Specifications table shown on the product page (all optional)
-  readonly specFields = SPEC_FIELDS;
-  specs: ProductSpecs = {};
-  uploadingImage = false;
-  uploadingImage2 = false;
-    // Used for duplicate checking and brand/category suggestions
-  existingProducts: Product[] = [];
-  brandOptions: string[] = [];
-  categoryOptions: string[] = [];
-    // ---------- image crop popup ----------
-  cropperOpen = false;
-  cropSlot: 1 | 2 = 1;
-  cropFile?: File;
-  cropUrl?: string;
-  cropBase64?: string;
-  cropReady = false;
-  cropMaintain = true;
-  cropAspect = 1;
-  cropRotation = 0;
-  cropScale = 1;
-  cropTransform: ImageTransform = {};
-
-  readonly aspectOptions = [
-    { label: 'Free', value: 0 },
-    { label: '1:1', value: 1 },
-    { label: '4:3', value: 4 / 3 },
-    { label: '3:4', value: 3 / 4 }
-  ];
-
-  @ViewChild(ImageCropperComponent) private cropper?: ImageCropperComponent;
-
-  constructor() {
-        this.productService.getAllProducts().subscribe(products => {
-      this.existingProducts = products;
-      this.brandOptions = this.uniqueSorted(products.map(p => p.brand));
-      this.categoryOptions = this.uniqueSorted(products.map(p => p.category));
-    });
-    const idParam = this.route.snapshot.paramMap.get('id');
-
-    if (idParam) {
-      this.productId = Number(idParam);
-      this.isEditMode = true;
-      this.loading = true;
-
-      this.productService.getAllProducts().subscribe(products => {
-        const product = products.find(p => p.id === this.productId);
-        if (!product) {
-          this.toast.show('Product not found.');
-          this.router.navigate(['/admin/products']);
-          return;
+  private route=inject(ActivatedRoute); private router=inject(Router); private api=inject(AdminApiService);
+  private catalog=inject(ProductService); private toast=inject(ToastService); private store=inject(Store); private destroy=inject(DestroyRef);
+  productId: number|null=null; isEditMode=false; loading=true; saving=false; submitted=false; error=''; assetError=''; assetBusy=false;
+  uncertainCreate=false; uncertainAsset=false;
+  name=''; brand=''; categoryId: number|null=null; price: number|null=null; discountPrice: number|null=null;
+  stock: number|null=0; description=''; isFeatured=false;
+  categories: CategoryDto[]=[]; brandOptions:string[]=[]; images: AdminImage[]=[]; specifications: AdminSpecification[]=[];
+  imageUrl=''; isPrimary=false; specName=''; specValue=''; specId:number|null=null; handleImageError=handleImageError;
+  constructor(){
+    const id=this.route.snapshot.paramMap.get('id'); if(id){ this.productId=Number(id);this.isEditMode=true; }
+    this.load();
+  }
+  load(){
+    this.loading=true;this.error='';
+    const base={categories:this.catalog.getCategories(),products:this.catalog.getProducts()};
+    if(this.productId){
+      forkJoin({...base,product:this.api.productDetails(this.productId)}).pipe(takeUntilDestroyed(this.destroy)).subscribe({
+        next:({categories,products,product})=>{
+          this.categories=categories;this.brandOptions=[...new Set(products.map(p=>p.brand))].sort();
+          this.name=product.name;this.brand=product.brand;this.description=product.description;this.price=product.price;
+          this.discountPrice=product.discountPrice??null;this.stock=product.stock;this.isFeatured=product.isFeatured;
+          this.categoryId=categories.find(c=>c.name===product.category)?.id??null;
+          this.loading=false;this.loadAssets();
+        },error:e=>{this.error=apiErrorMessage(e);this.loading=false;}
+      });
+    }else{
+      forkJoin(base).pipe(takeUntilDestroyed(this.destroy)).subscribe({next:({categories,products})=>{
+        this.categories=categories;this.brandOptions=[...new Set(products.map(p=>p.brand))].sort();this.loading=false;
+      },error:e=>{this.error=apiErrorMessage(e);this.loading=false;}});
+    }
+  }
+  get isPriceInvalid(){return this.price===null || !Number.isFinite(this.price) || this.price<1 || this.price>99999999;}
+  get isDiscountInvalid(){return this.discountPrice!==null && (!Number.isFinite(this.discountPrice)||this.discountPrice<1||this.discountPrice>=Number(this.price));}
+  get isStockInvalid(){return this.stock===null || !Number.isInteger(this.stock)||this.stock<0||this.stock>100000;}
+  save(){
+    if(this.saving||this.uncertainCreate)return;
+    this.submitted=true;
+    if(!this.name.trim()||this.name.trim().length>200||!this.brand.trim()||this.brand.trim().length>100||
+       !this.description.trim()||this.description.trim().length>5000||!this.categories.some(c=>c.id===this.categoryId)||
+       this.isPriceInvalid||this.isDiscountInvalid||(!this.isEditMode&&this.isStockInvalid))return;
+    const product:SaveProduct={name:this.name.trim(),brand:this.brand.trim(),description:this.description.trim(),
+      price:this.price!,discountPrice:this.discountPrice,categoryId:this.categoryId!,isFeatured:this.isFeatured};
+    this.saving=true;
+    if(this.productId){
+      this.api.updateProduct(this.productId,product).pipe(takeUntilDestroyed(this.destroy)).subscribe({
+        next:()=>{this.saving=false;this.toast.show('Product details saved');this.store.dispatch(loadProducts());},
+        error:e=>{this.saving=false;this.toast.show(apiErrorMessage(e));}
+      });
+    }else{
+      this.api.createProduct({...product,stock:this.stock!}).pipe(takeUntilDestroyed(this.destroy)).subscribe({
+        next:id=>{
+          this.productId=id;this.isEditMode=true;this.saving=false;
+          this.toast.show('Product created. Add images and specifications now.');this.store.dispatch(loadProducts());
+          void this.router.navigate(['/admin/products/edit',id],{replaceUrl:true});this.loadAssets();
+        },
+        error:e=>{this.saving=false;this.toast.show(apiErrorMessage(e));
+          if(!(e instanceof HttpErrorResponse)||![400,401,403,409,422].includes(e.status))this.uncertainCreate=true;
         }
-
-        this.name = product.name;
-        this.brand = product.brand;
-        this.category = product.category;
-        this.price = product.price;
-        this.stock = product.stock;
-        this.description = product.description;
-        this.image = product.image;
-        this.image2 = product.images?.[1] ?? '';
-        this.specs = { ...(product.specs ?? {}) };
-        this.loading = false;
       });
     }
   }
-
-  // ---------- image upload + crop popup ----------
-
-  // slot 1 = main image, slot 2 = second (gallery) image.
-  // Picking a file now opens the crop popup instead of saving straight away.
-  onImageFileSelected(event: Event, slot: 1 | 2): void {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    if (!file) {
-      return;
-    }
-
-    const error = validateImageFile(file);
-    if (error) {
-      this.toast.show(error.message);
-      input.value = '';
-      return;
-    }
-
-    this.openCropper(slot, { file });
-    input.value = '';
+  loadAssets(){
+    if(!this.productId)return;
+    this.assetError='';this.assetBusy=true;
+    forkJoin({images:this.api.images(this.productId),specifications:this.api.specifications(this.productId)})
+      .pipe(takeUntilDestroyed(this.destroy)).subscribe({
+        next:({images,specifications})=>{this.images=images;this.specifications=specifications;this.assetBusy=false;},
+        error:e=>{this.assetError=apiErrorMessage(e);this.assetBusy=false;}
+      });
   }
-
-  // "Crop / Edit" button under an existing preview image
-  editImage(slot: 1 | 2): void {
-    const src = (slot === 1 ? this.image : this.image2).trim();
-    if (!src) {
-      return;
-    }
-
-    if (src.startsWith('data:')) {
-      this.openCropper(slot, { base64: src });
-    } else {
-      this.openCropper(slot, { url: src });
-    }
-  }
-
-  private openCropper(
-    slot: 1 | 2,
-    source: { file?: File; url?: string; base64?: string }
-  ): void {
-    this.cropSlot = slot;
-    this.cropFile = source.file;
-    this.cropUrl = source.url;
-    this.cropBase64 = source.base64;
-    this.resetCrop();
-    this.cropReady = false;
-    this.cropperOpen = true;
-  }
-
-  setAspect(value: number): void {
-    this.cropMaintain = value !== 0;
-    this.cropAspect = value || 1;
-  }
-
-  rotate(direction: 1 | -1): void {
-    this.cropRotation = (this.cropRotation + direction + 4) % 4;
-  }
-
-  flip(): void {
-    this.cropTransform = { ...this.cropTransform, flipH: !this.cropTransform.flipH };
-  }
-
-  setZoom(value: number | string): void {
-    this.cropScale = Number(value);
-    this.cropTransform = { ...this.cropTransform, scale: this.cropScale };
-  }
-
-  resetCrop(): void {
-    this.cropMaintain = true;
-    this.cropAspect = 1;
-    this.cropRotation = 0;
-    this.cropScale = 1;
-    this.cropTransform = {};
-  }
-
-  applyCrop(): void {
-    const result = this.cropper?.crop('base64');
-    const data = result?.base64;
-
-    if (!data) {
-      this.toast.show('Could not crop that image. Please try again.');
-      return;
-    }
-
-    if (this.cropSlot === 1) {
-      this.image = data;
-    } else {
-      this.image2 = data;
-    }
-
-    this.closeCropper();
-  }
-
-  closeCropper(): void {
-    this.cropperOpen = false;
-    this.cropFile = undefined;
-    this.cropUrl = undefined;
-    this.cropBase64 = undefined;
-  }
-
-  onCropLoadFailed(): void {
-    this.toast.show("This image can't be opened for editing. Please upload the file instead.");
-    this.closeCropper();
-  }
-
-  // ---------- helpers ----------
-
-  private uniqueSorted(values: string[]): string[] {
-    const seen = new Map<string, string>();
-    for (const v of values) {
-      const t = (v || '').trim();
-      if (t && !seen.has(t.toLowerCase())) {
-        seen.set(t.toLowerCase(), t);
-      }
-    }
-    return [...seen.values()].sort((a, b) => a.localeCompare(b));
-  }
-
-  // lower-case + collapse spaces so "Titan  NEO" equals "titan neo"
-  private normalize(value: string): string {
-    return (value || '').trim().replace(/\s+/g, ' ').toLowerCase();
-  }
-
-  // If the typed value matches an existing option (ignoring case), use the
-  // existing spelling. Otherwise keep what was typed.
-  private matchExisting(value: string, options: string[]): string {
-    const typed = value.trim().replace(/\s+/g, ' ');
-    return options.find(o => o.toLowerCase() === typed.toLowerCase()) ?? typed;
-  }
-
-  get isDuplicateName(): boolean {
-    const n = this.normalize(this.name);
-    if (!n) {
-      return false;
-    }
-    return this.existingProducts.some(
-      p => Number(p.id) !== this.productId && this.normalize(p.name) === n
-    );
-  }
-
-  // Stops - + e . , from being typed in the price / stock boxes
-  blockInvalidNumberKey(event: KeyboardEvent): void {
-    if (['-', '+', 'e', 'E', '.', ','].includes(event.key)) {
-      event.preventDefault();
-    }
-  }
-
-  get isPriceInvalid(): boolean {
-    return this.price === null || !Number.isInteger(this.price) || this.price <= 0;
-  }
-
-  get isStockInvalid(): boolean {
-    return this.stock === null || !Number.isInteger(this.stock) || this.stock < 0;
-  }
-
-  // ---------- validation + save ----------
-
-  isFormValid(): boolean {
-    return (
-      !!this.name.trim() &&
-      !this.isDuplicateName &&
-      !!this.brand.trim() &&
-      !!this.category.trim() &&
-      !!this.description.trim() &&
-      !!this.image.trim() &&
-      !this.isPriceInvalid &&
-      !this.isStockInvalid
-    );
-  }
-
-  save() {
-    this.submitted = true;
-
-    if (!this.isFormValid()) {
-      return;
-    }
-
-    this.saving = true;
-
-    // Re-check against the latest products, in case someone added the
-    // same product after this page was opened.
-    this.productService.getAllProducts().subscribe({
-      next: products => {
-        this.existingProducts = products;
-
-        if (this.isDuplicateName) {
-          this.saving = false;
-          this.toast.show('A product with this name already exists');
-          return;
-        }
-
-        this.saveProduct();
-      },
-      error: () => {
-        this.saving = false;
-        this.toast.show('Something went wrong. Please try again.');
+  private mutate(request: Observable<unknown>, created=false, done?:()=>void){
+    if(this.assetBusy || this.uncertainAsset)return;
+    this.assetBusy=true;this.assetError='';
+    request.pipe(takeUntilDestroyed(this.destroy)).subscribe({
+      next:()=>{done?.();this.toast.show('Changes saved');this.store.dispatch(loadProducts());this.loadAssets();},
+      error:e=>{
+        this.toast.show(apiErrorMessage(e));
+        if(created && (!(e instanceof HttpErrorResponse)||![400,401,403,409,422].includes(e.status)))this.uncertainAsset=true;
+        this.loadAssets();
       }
     });
   }
-
-  private saveProduct() {
-    const images = this.image2.trim()
-      ? [this.image.trim(), this.image2.trim()]
-      : [this.image.trim()];
-    // keep only the specification boxes that were filled in
-    const specs: ProductSpecs = {};
-    for (const field of SPEC_FIELDS) {
-      const value = (this.specs[field.key] ?? '').trim();
-      if (value) {
-        specs[field.key] = value;
-      }
-    }
-    const productData = {
-      name: this.name.trim().replace(/\s+/g, ' '),
-      brand: this.matchExisting(this.brand, this.brandOptions),
-      category: this.matchExisting(this.category, this.categoryOptions),
-      price: this.price!,
-      stock: this.stock!,
-      description: this.description.trim(),
-      image: this.image.trim(),
-      images: images,
-      specs: specs
-    };
-
-    const request = this.isEditMode && this.productId
-      ? this.productService.updateProduct(this.productId, productData)
-      : this.productService.addProduct(productData);
-
-    request.subscribe({
-      next: () => {
-        this.toast.show(this.isEditMode ? 'Product updated' : 'Product added');
-        this.router.navigate(['/admin/products']);
-      },
-      error: () => {
-        this.saving = false;
-        this.toast.show('Something went wrong. Please try again.');
-      }
-    });
+  acknowledgeAssets(){this.uncertainAsset=false;}
+  get validImageUrl(){
+    try{const u=new URL(this.imageUrl.trim());return u.protocol==='https:'&&!u.username&&!u.password&&this.imageUrl.trim().length<=2048;}
+    catch{return false;}
   }
-  cancel() {
-    this.router.navigate(['/admin/products']);
+  addImage(){
+    if(!this.productId||!this.validImageUrl)return;
+    if(this.images.some(i=>i.imageUrl===this.imageUrl.trim())){this.toast.show('Image already exists');return;}
+    this.mutate(this.api.addImage(this.productId,this.imageUrl.trim(),this.isPrimary),true,()=>{this.imageUrl='';this.isPrimary=false;});
   }
+  makePrimary(image:AdminImage){if(this.productId&&!image.isPrimary)this.mutate(this.api.setPrimaryImage(this.productId,image.id));}
+  removeImage(image:AdminImage){if(this.productId&&window.confirm('Remove this image from the product?'))this.mutate(this.api.deleteImage(this.productId,image.id));}
+  editSpecification(spec:AdminSpecification){this.specId=spec.id;this.specName=spec.name;this.specValue=spec.value;}
+  cancelSpec(){this.specId=null;this.specName='';this.specValue='';}
+  saveSpec(){
+    if(!this.productId||!this.specName.trim()||!this.specValue.trim()||this.specName.trim().length>100||this.specValue.trim().length>500)return;
+    const name=this.specName.trim(),value=this.specValue.trim();
+    const request=this.specId===null?this.api.addSpecification(this.productId,name,value):this.api.updateSpecification(this.productId,this.specId,name,value);
+    this.mutate(request,this.specId===null,()=>this.cancelSpec());
+  }
+  removeSpec(spec:AdminSpecification){if(this.productId&&window.confirm('Remove this specification?'))this.mutate(this.api.deleteSpecification(this.productId,spec.id),false,()=>{if(this.specId===spec.id)this.cancelSpec();});}
+  cancel(){void this.router.navigate(['/admin/products']);}
 }

@@ -1,216 +1,42 @@
-import { Component, inject } from '@angular/core';
+import { Component, DestroyRef, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { DatePipe } from '@angular/common';
-import {
-  Order,
-  OrderStatus,
-  ORDER_FLOW,
-  isStatusOptionDisabled,
-  isStatusLocked,
-  canCancelOrder,
-  orderReturnSummary
-} from '../../checkout/order.model';
-import { CancelOrderDialogComponent } from '../cancel-order-dialog/cancel-order-dialog.component';
-import { OrderService } from '../../checkout/order.service';
-// import { ProductService } from '../../products/product.service';
+import { DatePipe, CurrencyPipe } from '@angular/common';
+import { Subscription, Observable } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { AdminApiService } from '../admin-api.service';
+import { AdminOrder, ADMIN_ORDER_STATUSES, ADMIN_PAYMENT_STATUSES, canAdminCancel, canAdminShip } from '../admin-api.model';
+import { CheckoutPaymentMethod, CustomerOrderStatus, CustomerPaymentStatus } from '../../checkout/customer-order.model';
 import { ToastService } from '../../../core/services/toast.service';
+import { apiErrorMessage } from '../../../core/models/api-response';
 import { ConfirmationDialogComponent } from '../../../shared/confirmation-dialog/confirmation-dialog.component';
-
-const STATUSES: OrderStatus[] = ['Pending', 'Processing', 'Shipped', 'Delivered', 'Cancelled'];
-
-@Component({
-  selector: 'app-admin-orders',
-  standalone: true,
-  imports: [FormsModule, RouterLink, DatePipe,CancelOrderDialogComponent,ConfirmationDialogComponent],
-  templateUrl: './admin-orders.component.html',
-  styleUrl: './admin-orders.component.css'
-})
+@Component({selector:'app-admin-orders',standalone:true,imports:[FormsModule,RouterLink,DatePipe,CurrencyPipe,ConfirmationDialogComponent],
+  templateUrl:'./admin-orders.component.html',styleUrl:'./admin-orders.component.css'})
 export class AdminOrdersComponent {
-  private orderService = inject(OrderService);
-  private toast = inject(ToastService);
-
-  loading = true;
-
-  allOrders: Order[] = [];
-  filteredOrders: Order[] = [];
-  pagedOrders: Order[] = [];
-
-  statuses = STATUSES;
-
-  // row dropdown shows the flow + Cancelled (Cancelled is never selectable)
-  rowStatuses: OrderStatus[] = [...ORDER_FLOW, 'Cancelled'];
-
-  // used by the template
-  isOptionDisabled = isStatusOptionDisabled;
-  isStatusLocked = isStatusLocked;
-  canCancelOrder = canCancelOrder;
-
-  // order currently shown in the cancel popup
-  cancelTarget: Order | null = null;
-  showStatusDialog = false;
-statusOrder: Order | null = null;
-statusToChange: OrderStatus | null = null;
-previousStatus: OrderStatus | null = null;
-statusSelect: HTMLSelectElement | null = null;
-
-  searchTerm = '';
-  statusFilter: OrderStatus | 'All' = 'All';
-  paymentFilter: 'All' | 'Card' | 'UPI' | 'COD' = 'All';
-
-  currentPage = 1;
-  pageSize = 10;
-  totalPages = 1;
-  returnSummary = orderReturnSummary;
-  constructor() {
-    
-    this.loadOrders();
+  private api=inject(AdminApiService);private toast=inject(ToastService);private destroy=inject(DestroyRef);private read?:Subscription;
+  loading=true;error='';busy=false;pagedOrders:AdminOrder[]=[];totalCount=0;
+  statuses=ADMIN_ORDER_STATUSES;paymentStatuses=ADMIN_PAYMENT_STATUSES;canCancel=canAdminCancel;canShip=canAdminShip;
+  searchTerm='';statusFilter:CustomerOrderStatus|'All'='All';paymentFilter:CheckoutPaymentMethod|'All'='All';paymentStatusFilter:CustomerPaymentStatus|'All'='All';
+  currentPage=1;pageSize=10;totalPages=1;target:{order:AdminOrder;action:'ship'|'cancel'}|null=null;
+  constructor(){this.loadOrders();}
+  loadOrders(){
+    this.read?.unsubscribe();this.loading=true;this.error='';
+    this.read=this.api.orders({search:this.searchTerm.trim(),status:this.statusFilter==='All'?undefined:this.statusFilter,
+      paymentMethod:this.paymentFilter==='All'?undefined:this.paymentFilter,paymentStatus:this.paymentStatusFilter==='All'?undefined:this.paymentStatusFilter,page:this.currentPage,pageSize:this.pageSize})
+      .pipe(takeUntilDestroyed(this.destroy)).subscribe({next:p=>{
+        this.pagedOrders=p.items;this.totalCount=p.totalCount;this.totalPages=Math.max(1,Math.ceil(p.totalCount/p.pageSize));this.loading=false;
+        if(this.currentPage>this.totalPages){this.currentPage=this.totalPages;this.loadOrders();}
+      },error:e=>{this.error=apiErrorMessage(e);this.loading=false;}});
   }
-
-  loadOrders() {
-    this.loading = true;
-    this.orderService.getAllOrders().subscribe(orders => {
-      // newest first
-      this.allOrders = orders.slice().sort((a, b) =>
-        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-      );
-      this.applyFilters();
-      this.loading = false;
+  onFilterChange(){this.currentPage=1;this.loadOrders();}
+  goToPage(page:number){if(page>=1&&page<=this.totalPages){this.currentPage=page;this.loadOrders();}}
+  ask(order:AdminOrder,action:'ship'|'cancel'){if(!this.busy)this.target={order,action};}
+  confirm(){
+    const target=this.target;if(!target||this.busy)return;this.target=null;this.busy=true;
+    const req:Observable<AdminOrder>=target.action==='ship'?this.api.shipOrder(target.order.id):this.api.cancelOrder(target.order.id);
+    req.pipe(takeUntilDestroyed(this.destroy)).subscribe({
+      next:order=>{this.busy=false;this.toast.show('Order #'+order.id+': '+order.status+' · '+order.paymentStatus);this.loadOrders();},
+      error:e=>{this.busy=false;this.toast.show(apiErrorMessage(e));this.loadOrders();}
     });
   }
-
-  onFilterChange() {
-    this.currentPage = 1;
-    this.applyFilters();
-  }
-
-  applyFilters() {
-    let result = this.allOrders;
-
-    const term = this.searchTerm.trim().toLowerCase();
-    if (term) {
-      result = result.filter(o =>
-        o.fullName.toLowerCase().includes(term) ||
-        o.id?.toString().includes(term)
-      );
-    }
-
-    if (this.statusFilter !== 'All') {
-      result = result.filter(o => o.status === this.statusFilter);
-    }
-
-    if (this.paymentFilter !== 'All') {
-      result = result.filter(o => o.paymentMethod === this.paymentFilter);
-    }
-
-    this.filteredOrders = result;
-    this.totalPages = Math.max(1, Math.ceil(result.length / this.pageSize));
-
-    if (this.currentPage > this.totalPages) {
-      this.currentPage = this.totalPages;
-    }
-
-    this.updatePagedOrders();
-  }
-
-  updatePagedOrders() {
-    const start = (this.currentPage - 1) * this.pageSize;
-    this.pagedOrders = this.filteredOrders.slice(start, start + this.pageSize);
-  }
-
-  goToPage(page: number) {
-    this.currentPage = page;
-    this.updatePagedOrders();
-  }
-
- changeStatus(order: Order, value: string, select: HTMLSelectElement) {
-  const status = value as OrderStatus;
-  const previousStatus = order.status;
-
-  if (status === previousStatus) {
-    return;
-  }
-
-  if (isStatusOptionDisabled(previousStatus, status)) {
-    select.value = previousStatus;
-    return;
-  }
-
-  this.statusOrder = order;
-  this.statusToChange = status;
-  this.previousStatus = previousStatus;
-  this.statusSelect = select;
-  this.showStatusDialog = true;
-}
-closeStatusDialog(): void {
-  if (this.previousStatus && this.statusSelect) {
-    this.statusSelect.value = this.previousStatus;
-  }
-
-  this.showStatusDialog = false;
-  this.statusOrder = null;
-  this.statusToChange = null;
-  this.previousStatus = null;
-  this.statusSelect = null;
-}
-
-confirmStatusChange(): void {
-  const order = this.statusOrder;
-  const status = this.statusToChange;
-  const previousStatus = this.previousStatus;
-  const select = this.statusSelect;
-
-  if (!order || !status || !previousStatus || !select) {
-    return;
-  }
-
-  order.status = status;
-  this.showStatusDialog = false;
-
-  this.orderService.updateOrderStatus(order.id!, status).subscribe({
-    next: () => {
-      this.toast.show(`Order #${order.id} marked as ${status}`);
-
-      this.statusOrder = null;
-      this.statusToChange = null;
-      this.previousStatus = null;
-      this.statusSelect = null;
-    },
-    error: () => {
-      order.status = previousStatus;
-      select.value = previousStatus;
-
-      this.toast.show('Could not update order status');
-
-      this.statusOrder = null;
-      this.statusToChange = null;
-      this.previousStatus = null;
-      this.statusSelect = null;
-    }
-  });
-}
-
-  openCancel(order: Order) {
-    this.cancelTarget = order;
-  }
-
-  confirmCancel(note: string) {
-    const order = this.cancelTarget;
-    if (!order) {
-      return;
-    }
-
-    this.orderService.cancelOrder(order, note).subscribe({
-      next: () => {
-        order.status = 'Cancelled';
-        order.cancelNote = note;
-        this.cancelTarget = null;
-        this.toast.show(`Order #${order.id} cancelled`);
-      },
-      error: () => {
-        this.toast.show('Could not cancel the order. Please try again.');
-      }
-    });
-  }
-
 }

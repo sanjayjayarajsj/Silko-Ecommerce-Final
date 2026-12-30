@@ -1,340 +1,70 @@
-import { Component, inject } from '@angular/core';
+import { Component, DestroyRef, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { DatePipe } from '@angular/common';
+import { CurrencyPipe, DatePipe } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import {
-  Order,
-  OrderStatus,
-  ORDER_FLOW,
-  isStatusOptionDisabled,
-  isStatusLocked,
-  canCancelOrder,
-  ReturnStatus,
-  RETURN_FLOW,
-  isReturnOptionDisabled,
-  isReturnLocked,
-  canRejectReturn,
-  returnStatusClass,
-  OrderItem,
-  itemState,
-  orderNetTotal
-} from '../../checkout/order.model';
-import { OrderService } from '../../checkout/order.service';
+import { Observable } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { AdminApiService } from '../admin-api.service';
+import { AdminOrder, canAdminCancel, canAdminDeliver, canAdminShip } from '../admin-api.model';
 import { ToastService } from '../../../core/services/toast.service';
-import { CancelOrderDialogComponent } from '../cancel-order-dialog/cancel-order-dialog.component';
-
-@Component({
-  selector: 'app-admin-order-details',
-  standalone: true,
-  imports: [FormsModule, DatePipe, RouterLink, CancelOrderDialogComponent],
-  templateUrl: './admin-order-details.component.html',
-  styleUrl: './admin-order-details.component.css'
-})
+import { apiErrorMessage } from '../../../core/models/api-response';
+import { PRODUCT_IMAGE_PLACEHOLDER, handleImageError } from '../../../shared/image-fallback';
+import { ConfirmationDialogComponent } from '../../../shared/confirmation-dialog/confirmation-dialog.component';
+type Action='ship'|'deliver'|'cancel'|'approve'|'reject'|'receive';
+@Component({selector:'app-admin-order-details',standalone:true,imports:[FormsModule,DatePipe,CurrencyPipe,RouterLink,ConfirmationDialogComponent],
+  templateUrl:'./admin-order-details.component.html',styleUrl:'./admin-order-details.component.css'})
 export class AdminOrderDetailsComponent {
-  private route = inject(ActivatedRoute);
-  private router = inject(Router);
-  private orderService = inject(OrderService);
-  private toast = inject(ToastService);
-
-  // Dropdown shows the normal flow, plus "Cancelled" only when the order
-  // actually is cancelled (so the dropdown can display it).
-  statuses: OrderStatus[] = [...ORDER_FLOW];
-
-  // used by the template
-  isOptionDisabled = isStatusOptionDisabled;
-  isStatusLocked = isStatusLocked;
-  canCancelOrder = canCancelOrder;
-
-  // return handling
-  isReturnOptionDisabled = isReturnOptionDisabled;
-  isReturnLocked = isReturnLocked;
-  canRejectReturn = canRejectReturn;
-  returnStatusClass = returnStatusClass;
-
-  // per-item
-  itemState = itemState;
-  orderNetTotal = orderNetTotal;
-
-  showRejectBox = false;
-  rejectNote = '';
-  rejectSubmitted = false;
-
-  order: Order | null = null;
-  loading = true;
-  showCancelDialog = false;
-
-  // cancelling / rejecting ONE item
-  cancelItemTarget: OrderItem | null = null;
-  rejectItemId: number | null = null;
-  itemRejectNote = '';
-  itemRejectSubmitted = false;
-
-  constructor() {
-    const id = Number(this.route.snapshot.paramMap.get('id'));
-
-    this.orderService.getOrder(id).subscribe(order => {
-      this.order = order;
-      if (order.status === 'Cancelled') {
-        this.statuses = [...ORDER_FLOW, 'Cancelled'];
-      }
-      this.loading = false;
+  private route=inject(ActivatedRoute);private router=inject(Router);private api=inject(AdminApiService);
+  private toast=inject(ToastService);private destroy=inject(DestroyRef);
+  private id=Number(this.route.snapshot.paramMap.get('id'));
+  order:AdminOrder|null=null;loading=true;error='';busy=false;target:Action|null=null;
+  cashCollected=false;restockable=false;cashRefunded=false;
+  canShip=canAdminShip;canDeliver=canAdminDeliver;canCancel=canAdminCancel;
+  placeholder=PRODUCT_IMAGE_PLACEHOLDER;handleImageError=handleImageError;
+  constructor(){this.load();}
+  load(){
+    this.loading=true;this.error='';this.cashCollected=false;this.restockable=false;this.cashRefunded=false;
+    this.api.orderDetails(this.id).pipe(takeUntilDestroyed(this.destroy)).subscribe({
+      next:o=>{this.order=o;this.loading=false;},error:e=>{this.error=apiErrorMessage(e);this.loading=false;}
     });
   }
-
-  changeStatus(value: string, select: HTMLSelectElement) {
-    if (!this.order) {
-      return;
+  allowed(action:Action):boolean{
+    const o=this.order;if(!o)return false;
+    switch(action){
+      case 'ship':return canAdminShip(o);
+      case 'deliver':return canAdminDeliver(o)&&(o.paymentMethod!=='COD'||this.cashCollected);
+      case 'cancel':return canAdminCancel(o);
+      case 'approve':case 'reject':return o.status==='ReturnRequested'&&o.paymentStatus==='Paid';
+      case 'receive':return o.status==='ReturnApproved'&&o.paymentStatus==='Paid'&&this.restockable&&(o.paymentMethod!=='COD'||this.cashRefunded);
     }
-
-    const order = this.order;
-    const status = value as OrderStatus;
-    const previousStatus = order.status;
-
-    if (status === previousStatus) {
-      return;
+  }
+  ask(action:Action){if(!this.busy&&this.allowed(action))this.target=action;}
+  get confirmationMessage(){
+    switch(this.target){
+      case 'deliver':return this.order?.paymentMethod==='COD'?'Confirm actual delivery and cash collected in full.':'Confirm the order has actually been delivered.';
+      case 'receive':return this.order?.paymentMethod==='COD'?'Confirm all items were received and are restockable, and the full cash refund was actually completed.':'Confirm all items were received and are restockable. The server will process the online refund.';
+      case 'cancel':return 'Cancel the entire order. The backend will decide the final cancellation and refund status.';
+      case 'approve':return 'Approve this whole-order return request.';
+      case 'reject':return 'Reject this whole-order return request.';
+      default:return 'Confirm that the order has been shipped.';
     }
-
-    // Safety net: only the next step is allowed
-    if (isStatusOptionDisabled(previousStatus, status)) {
-      select.value = previousStatus;
-      return;
+  }
+  confirm(){
+    const o=this.order,action=this.target;if(!o||!action||this.busy||!this.allowed(action))return;
+    this.target=null;this.busy=true;
+    let req:Observable<AdminOrder>;
+    switch(action){
+      case 'ship':req=this.api.shipOrder(o.id);break;
+      case 'deliver':req=this.api.deliverOrder(o.id,o.paymentMethod==='COD'&&this.cashCollected);break;
+      case 'cancel':req=this.api.cancelOrder(o.id);break;
+      case 'approve':req=this.api.approveReturn(o.id);break;
+      case 'reject':req=this.api.rejectReturn(o.id);break;
+      case 'receive':req=this.api.receiveReturn(o.id,this.restockable,o.paymentMethod==='COD'&&this.cashRefunded);break;
     }
-
-    const confirmed = window.confirm(
-      `Mark order #${order.id} as ${status}? You cannot go back to an earlier status.`
-    );
-    if (!confirmed) {
-      select.value = previousStatus;
-      return;
-    }
-
-    order.status = status;
-
-    this.orderService.updateOrderStatus(order.id!, status).subscribe({
-      next: updated => {
-        order.deliveredAt = updated.deliveredAt;
-        this.toast.show(`Order marked as ${status}`);
-      },
-      error: () => {
-        order.status = previousStatus;
-        select.value = previousStatus;
-        this.toast.show('Could not update order status');
-      }
+    req.pipe(takeUntilDestroyed(this.destroy)).subscribe({
+      next:updated=>{this.order=updated;this.busy=false;this.cashCollected=false;this.restockable=false;this.cashRefunded=false;this.toast.show('Order #'+updated.id+': '+updated.status+' · Payment: '+updated.paymentStatus);},
+      error:e=>{this.busy=false;this.toast.show(apiErrorMessage(e));this.load();}
     });
   }
-
-  openCancel() {
-    this.showCancelDialog = true;
-  }
-
-  confirmCancel(note: string) {
-    if (!this.order) {
-      return;
-    }
-
-    const order = this.order;
-
-    this.orderService.cancelOrder(order, note).subscribe({
-      next: updated => {
-        this.applyServerOrder(updated);
-        this.showCancelDialog = false;
-        this.toast.show(`Order #${order.id} cancelled`);
-      },
-      error: () => {
-        this.toast.show('Could not cancel the order. Please try again.');
-      }
-    });
-  }
-
-  // ---------- cancel ONE item ----------
-
-  canCancelItem(item: OrderItem): boolean {
-    return !!this.order && canCancelOrder(this.order.status) && !item.cancelled;
-  }
-
-  openCancelItem(item: OrderItem) {
-    this.cancelItemTarget = item;
-  }
-
-  confirmCancelItem(note: string) {
-    const order = this.order;
-    const item = this.cancelItemTarget;
-    if (!order || !item) {
-      return;
-    }
-
-    this.orderService.cancelItem(order, item.product.id, note).subscribe({
-      next: updated => {
-        this.applyServerOrder(updated);
-        this.cancelItemTarget = null;
-        this.toast.show(`${item.product.name} cancelled`);
-      },
-      error: () => {
-        this.toast.show('Could not cancel this item. Please try again.');
-      }
-    });
-  }
-
-  // Take over what the server saved (items, refund, status ...)
-  private applyServerOrder(updated: Order) {
-    if (!this.order) {
-      return;
-    }
-    Object.assign(this.order, updated);
-    if (updated.status === 'Cancelled') {
-      this.statuses = [...ORDER_FLOW, 'Cancelled'];
-    }
-  }
-
-  // ---------- returns ----------
-
-  // dropdown shows the flow, plus "Rejected" only if it was rejected
-  returnOptions(status: ReturnStatus): ReturnStatus[] {
-    return status === 'Rejected' ? [...RETURN_FLOW, 'Rejected'] : RETURN_FLOW;
-  }
-
-  changeReturnStatus(value: string, select: HTMLSelectElement) {
-    const order = this.order;
-    const request = order?.returnRequest;
-    if (!order || !request) {
-      return;
-    }
-
-    const status = value as ReturnStatus;
-    const previousStatus = request.status;
-
-    if (status === previousStatus) {
-      return;
-    }
-
-    // Safety net: only the next step is allowed
-    if (isReturnOptionDisabled(previousStatus, status)) {
-      select.value = previousStatus;
-      return;
-    }
-
-    const confirmed = window.confirm(
-      `Move this return to "${status}"? You cannot go back to an earlier step.`
-    );
-    if (!confirmed) {
-      select.value = previousStatus;
-      return;
-    }
-
-    this.orderService.updateReturn(order, { status }).subscribe({
-      next: updated => {
-        order.returnRequest = updated.returnRequest;
-        this.toast.show(`Return marked as ${status}`);
-      },
-      error: () => {
-        select.value = previousStatus;
-        this.toast.show('Could not update the return');
-      }
-    });
-  }
-
-  openReject() {
-    this.rejectNote = '';
-    this.rejectSubmitted = false;
-    this.showRejectBox = true;
-  }
-
-  confirmReject() {
-    const order = this.order;
-    if (!order || !order.returnRequest) {
-      return;
-    }
-
-    this.rejectSubmitted = true;
-    const note = this.rejectNote.trim();
-    if (note.length < 5) {
-      return;
-    }
-
-    this.orderService.updateReturn(order, { status: 'Rejected', adminNote: note }).subscribe({
-      next: updated => {
-        order.returnRequest = updated.returnRequest;
-        this.showRejectBox = false;
-        this.toast.show('Return rejected');
-      },
-      error: () => {
-        this.toast.show('Could not reject the return. Please try again.');
-      }
-    });
-  }
-
-  // ---------- return of ONE item ----------
-
-  changeItemReturnStatus(item: OrderItem, value: string, select: HTMLSelectElement) {
-    const order = this.order;
-    const request = item.returnRequest;
-    if (!order || !request) {
-      return;
-    }
-
-    const status = value as ReturnStatus;
-    const previousStatus = request.status;
-
-    if (status === previousStatus) {
-      return;
-    }
-
-    if (isReturnOptionDisabled(previousStatus, status)) {
-      select.value = previousStatus;
-      return;
-    }
-
-    const confirmed = window.confirm(
-      `Move the return of ${item.product.name} to "${status}"? You cannot go back to an earlier step.`
-    );
-    if (!confirmed) {
-      select.value = previousStatus;
-      return;
-    }
-
-    this.orderService.updateItemReturn(order, item.product.id, { status }).subscribe({
-      next: updated => {
-        this.applyServerOrder(updated);
-        this.toast.show(`Return marked as ${status}`);
-      },
-      error: () => {
-        select.value = previousStatus;
-        this.toast.show('Could not update the return');
-      }
-    });
-  }
-
-  openItemReject(item: OrderItem) {
-    this.rejectItemId = item.product.id;
-    this.itemRejectNote = '';
-    this.itemRejectSubmitted = false;
-  }
-
-  confirmItemReject(item: OrderItem) {
-    const order = this.order;
-    if (!order) {
-      return;
-    }
-
-    this.itemRejectSubmitted = true;
-    const note = this.itemRejectNote.trim();
-    if (note.length < 5) {
-      return;
-    }
-
-    this.orderService.updateItemReturn(order, item.product.id, { status: 'Rejected', adminNote: note }).subscribe({
-      next: updated => {
-        this.applyServerOrder(updated);
-        this.rejectItemId = null;
-        this.toast.show('Return rejected');
-      },
-      error: () => {
-        this.toast.show('Could not reject the return. Please try again.');
-      }
-    });
-  }
-
-  back() {
-    this.router.navigate(['/admin/orders']);
-  }
+  back(){void this.router.navigate(['/admin/orders']);}
 }

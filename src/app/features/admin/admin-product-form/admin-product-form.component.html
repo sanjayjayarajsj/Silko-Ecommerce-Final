@@ -1,240 +1,70 @@
 <div class="admin-form-page">
-
   <h1>{{ isEditMode ? 'Edit Product' : 'Add Product' }}</h1>
-
-  @if (loading) {
-    <p class="loading">Loading product...</p>
-  } @else {
-
+  @if (loading) { <p class="loading">Loading product...</p> }
+  @else if (error) { <p role="alert">{{ error }}</p><button type="button" (click)="load()">Try again</button> }
+  @else {
     <form class="product-form" (ngSubmit)="save()">
-
-      <label>Product Name</label>
-      <input type="text" [(ngModel)]="name" name="name" autocomplete="off">
-      @if (submitted && !name.trim()) {
-        <small class="error">Name is required</small>
-      } @else if (isDuplicateName) {
-        <small class="error">A product with this name already exists</small>
-      }
-
-      <label>Brand</label>
-      <input
-        type="text"
-        [(ngModel)]="brand"
-        name="brand"
-        list="brand-list"
-        autocomplete="off"
-        placeholder="Pick a brand or type a new one"
-      >
-      <datalist id="brand-list">
-        @for (b of brandOptions; track b) {
-          <option [value]="b"></option>
-        }
-      </datalist>
-      @if (submitted && !brand.trim()) {
-        <small class="error">Brand is required</small>
-      }
-
-      <label>Category</label>
-      <input
-        type="text"
-        [(ngModel)]="category"
-        name="category"
-        list="category-list"
-        autocomplete="off"
-        placeholder="Pick a category or type a new one"
-      >
-      <datalist id="category-list">
-        @for (c of categoryOptions; track c) {
-          <option [value]="c"></option>
-        }
-      </datalist>
-      @if (submitted && !category.trim()) {
-        <small class="error">Category is required</small>
-      }
-
+      <label for="product-name">Product Name</label>
+      <input id="product-name" [(ngModel)]="name" name="name" maxlength="200" required [disabled]="saving">
+      <label for="product-brand">Brand</label>
+      <input id="product-brand" [(ngModel)]="brand" name="brand" list="brand-list" maxlength="100" required [disabled]="saving">
+      <datalist id="brand-list">@for (b of brandOptions; track b) { <option [value]="b"></option> }</datalist>
+      <label for="product-category">Category</label>
+      <select id="product-category" [(ngModel)]="categoryId" name="categoryId" required [disabled]="saving">
+        <option [ngValue]="null">Select a category</option>
+        @for(c of categories;track c.id){<option [ngValue]="c.id">{{ c.name }}</option>}
+      </select>
+      <a routerLink="/admin/categories">Manage categories</a>
       <div class="form-row">
-        <div>
-          <label>Price (₹)</label>
-          <input
-            type="number"
-            min="1"
-            step="1"
-            [(ngModel)]="price"
-            name="price"
-            (keydown)="blockInvalidNumberKey($event)"
-          >
-          @if (submitted && isPriceInvalid) {
-            <small class="error">Enter a valid price (whole number above 0)</small>
-          }
-        </div>
-        <div>
-          <label>Stock</label>
-          <input
-            type="number"
-            min="0"
-            step="1"
-            [(ngModel)]="stock"
-            name="stock"
-            (keydown)="blockInvalidNumberKey($event)"
-          >
-          @if (submitted && isStockInvalid) {
-            <small class="error">Enter a valid stock count (0 or more)</small>
-          }
-        </div>
+        <div><label for="price">Price (₹)</label><input id="price" type="number" min="1" max="99999999" step="0.01" [(ngModel)]="price" name="price" [disabled]="saving">
+          @if(submitted&&isPriceInvalid){<small class="error">Price must be between ₹1 and ₹99,999,999.</small>}</div>
+        <div><label for="discount">Discount price (₹)</label><input id="discount" type="number" min="1" step="0.01" [(ngModel)]="discountPrice" name="discountPrice" [disabled]="saving">
+          @if(submitted&&isDiscountInvalid){<small class="error">Discount price must be lower than the regular price.</small>}</div>
       </div>
-
-      <label>Description</label>
-      <textarea [(ngModel)]="description" name="description" rows="4"></textarea>
-      @if (submitted && !description.trim()) {
-        <small class="error">Description is required</small>
-      }
-      <h2 class="form-section-title">
-        Specifications
-        <span class="optional">(optional — shown on the product page)</span>
-      </h2>
-      <div class="specs-grid">
-        @for (field of specFields; track field.key) {
-          <div class="spec-field">
-            <label [attr.for]="'spec-' + field.key">{{ field.label }}</label>
-            <input
-              type="text"
-              [id]="'spec-' + field.key"
-              [name]="'spec-' + field.key"
-              [(ngModel)]="specs[field.key]"
-              [placeholder]="field.placeholder"
-              autocomplete="off"
-            >
-          </div>
-        }
-      </div>
-      <label>Main Image</label>
-      <div class="image-field-row">
-        <input type="text" [(ngModel)]="image" name="image" placeholder="images/titan/titan1.jpg or upload a file ->">
-        <label class="upload-btn" [class.disabled]="uploadingImage">
-          {{ uploadingImage ? 'Uploading...' : '⬆ Upload' }}
-          <input
-            type="file"
-            accept="image/*"
-            [disabled]="uploadingImage"
-            (change)="onImageFileSelected($event, 1)"
-          >
-        </label>
-      </div>
-      @if (submitted && !image.trim()) {
-        <small class="error">A main image is required</small>
-      }
-
-      <label>Second Image <span class="optional">(optional — shown in the product gallery)</span></label>
-      <div class="image-field-row">
-        <input type="text" [(ngModel)]="image2" name="image2" placeholder="images/titan/titan2.jpg or upload a file ->">
-        <label class="upload-btn" [class.disabled]="uploadingImage2">
-          {{ uploadingImage2 ? 'Uploading...' : '⬆ Upload' }}
-          <input
-            type="file"
-            accept="image/*"
-            [disabled]="uploadingImage2"
-            (change)="onImageFileSelected($event, 2)"
-          >
-        </label>
-      </div>
-      @if (image) {
-        <div class="image-preview">
-          <div class="preview-item">
-            <img [src]="image" alt="Preview">
-            <button type="button" class="edit-img-btn" (click)="editImage(1)">✂ Crop / Edit</button>
-          </div>
-          @if (image2) {
-            <div class="preview-item">
-              <img [src]="image2" alt="Preview 2">
-              <button type="button" class="edit-img-btn" (click)="editImage(2)">✂ Crop / Edit</button>
-            </div>
-          }
-        </div>
-      }
-
-      <div class="form-actions">
-        <button type="button" class="cancel-btn" (click)="cancel()">Cancel</button>
-        <button type="submit" class="save-btn" [disabled]="saving">
-          {{ saving ? 'Saving...' : (isEditMode ? 'Save Changes' : 'Add Product') }}
-        </button>
-      </div>
-
+      @if(!isEditMode){
+        <label for="initial-stock">Initial stock</label><input id="initial-stock" type="number" min="0" max="100000" step="1" [(ngModel)]="stock" name="stock" [disabled]="saving">
+        @if(submitted&&isStockInvalid){<small class="error">Enter a whole number from 0 to 100000.</small>}
+      } @else { <label>Current stock: {{ stock }}</label><a routerLink="/admin/inventory" [queryParams]="{search:name}">Adjust stock in Inventory</a> }
+      <label for="product-description">Description</label><textarea id="product-description" [(ngModel)]="description" name="description" maxlength="5000" rows="4" required [disabled]="saving"></textarea>
+      <label><input type="checkbox" [(ngModel)]="isFeatured" name="isFeatured" [disabled]="saving"> Featured product</label>
+      @if(submitted&&(!name.trim()||!brand.trim()||!description.trim()||!categoryId)){<small class="error">Complete all required product fields.</small>}
+      @if(uncertainCreate){<p class="error" role="alert">The create result is uncertain. Check the product list before trying to create it again.</p>}
+      <div class="form-actions"><button type="button" class="cancel-btn" (click)="cancel()">Back to Products</button><button type="submit" class="save-btn" [disabled]="saving||uncertainCreate">{{ saving?'Saving...':isEditMode?'Save Changes':'Create Product' }}</button></div>
     </form>
-  <!-- ===== Image crop popup ===== -->
-  @if (cropperOpen) {
-    <div class="crop-backdrop">
-      <div class="crop-modal">
-
-        <h2>Crop / Edit Image</h2>
-
-        <div class="crop-area">
-          <image-cropper
-            [imageFile]="cropFile"
-            [imageURL]="cropUrl"
-            [imageBase64]="cropBase64"
-            [maintainAspectRatio]="cropMaintain"
-            [aspectRatio]="cropAspect"
-            [canvasRotation]="cropRotation"
-            [(transform)]="cropTransform"
-            [allowMoveImage]="true"
-            [onlyScaleDown]="true"
-            [resizeToWidth]="900"
-            [imageQuality]="85"
-            format="jpeg"
-            output="base64"
-            backgroundColor="#ffffff"
-            (cropperReady)="cropReady = true"
-            (loadImageFailed)="onCropLoadFailed()"
-          ></image-cropper>
+    @if(productId){
+      <div class="product-form">
+        <h2 class="form-section-title">Images</h2>
+        <p class="optional">Add the HTTPS URL of an already hosted image. Direct S3 file upload and crop are not yet connected.</p>
+        @if(assetError){<p role="alert" class="error">{{ assetError }}</p><button type="button" (click)="loadAssets()">Reload images and specifications</button>}
+        @if(uncertainAsset){<p role="alert" class="error">The add result is uncertain. Inspect the refreshed list before trying another add.</p><button type="button" [disabled]="assetBusy||!!assetError" (click)="acknowledgeAssets()">I checked the list</button>}
+        @if(assetBusy){<p class="loading">Loading changes...</p>}
+        <div class="image-preview">
+          @for(image of images;track image.id){
+            <div class="preview-item"><img [src]="image.imageUrl" alt="Product image" (error)="handleImageError($event)">
+              @if(image.isPrimary){<span>Primary</span>}@else{<button type="button" class="edit-img-btn" [disabled]="assetBusy||uncertainAsset||!!assetError" (click)="makePrimary(image)">Set primary</button>}
+              <button type="button" class="edit-img-btn" [disabled]="assetBusy||uncertainAsset||!!assetError" (click)="removeImage(image)">Remove</button>
+            </div>
+          } @empty { <p class="optional">No images added.</p> }
         </div>
-
-        <div class="crop-tools">
-
-          <div class="tool-group">
-            <span class="tool-label">Shape</span>
-            @for (opt of aspectOptions; track opt.label) {
-              <button
-                type="button"
-                class="tool-btn"
-                [class.active]="(opt.value === 0 && !cropMaintain) || (opt.value !== 0 && cropMaintain && cropAspect === opt.value)"
-                (click)="setAspect(opt.value)"
-              >{{ opt.label }}</button>
-            }
-          </div>
-
-          <div class="tool-group">
-            <span class="tool-label">Rotate</span>
-            <button type="button" class="tool-btn" (click)="rotate(-1)">⟲ Left</button>
-            <button type="button" class="tool-btn" (click)="rotate(1)">⟳ Right</button>
-            <button type="button" class="tool-btn" (click)="flip()">⇋ Flip</button>
-          </div>
-
-          <div class="tool-group">
-            <span class="tool-label">Zoom</span>
-            <input
-              type="range"
-              min="1"
-              max="3"
-              step="0.05"
-              [ngModel]="cropScale"
-              (ngModelChange)="setZoom($event)"
-              name="zoom"
-            >
-          </div>
-
-        </div>
-
-        <p class="crop-hint">Drag the box to move it, drag its corners to resize. Drag the picture to reposition it.</p>
-
-        <div class="crop-actions">
-          <button type="button" class="cancel-btn" (click)="resetCrop()">Reset</button>
-          <button type="button" class="cancel-btn" (click)="closeCropper()">Cancel</button>
-          <button type="button" class="save-btn" [disabled]="!cropReady" (click)="applyCrop()">Apply</button>
-        </div>
-
+        <label for="image-url">Image URL</label><input id="image-url" type="url" [(ngModel)]="imageUrl" placeholder="https://..." maxlength="2048" [disabled]="assetBusy">
+        <label><input type="checkbox" [(ngModel)]="isPrimary" [disabled]="assetBusy"> Primary image</label>
+        <button type="button" class="save-btn" [disabled]="!validImageUrl||assetBusy||uncertainAsset||!!assetError" (click)="addImage()">Add image</button>
       </div>
-    </div>
+      <div class="product-form">
+        <h2 class="form-section-title">Specifications</h2>
+        @for(spec of specifications;track spec.id){
+          <div class="form-row"><div><strong>{{ spec.name }}</strong><p>{{ spec.value }}</p></div><div>
+            <button type="button" class="cancel-btn" [disabled]="assetBusy||uncertainAsset||!!assetError" (click)="editSpecification(spec)">Edit</button>
+            <button type="button" class="cancel-btn" [disabled]="assetBusy||uncertainAsset||!!assetError" (click)="removeSpec(spec)">Remove</button>
+          </div></div>
+        } @empty { <p class="optional">No specifications added.</p> }
+        <label for="spec-name">Specification name</label><input id="spec-name" [(ngModel)]="specName" maxlength="100" placeholder="Movement">
+        <label for="spec-value">Value</label><input id="spec-value" [(ngModel)]="specValue" maxlength="500" placeholder="Quartz">
+        <div class="form-actions">
+          @if(specId!==null){<button type="button" class="cancel-btn" (click)="cancelSpec()">Cancel edit</button>}
+          <button type="button" class="save-btn" [disabled]="!specName.trim()||!specValue.trim()||assetBusy||uncertainAsset||!!assetError" (click)="saveSpec()">{{ specId===null?'Add specification':'Update specification' }}</button>
+        </div>
+      </div>
+    }@else{ <p class="optional">Save the product first, then attach images and specifications.</p> }
   }
-  }
-
 </div>
