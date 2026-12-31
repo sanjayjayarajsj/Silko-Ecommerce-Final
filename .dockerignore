@@ -1,0 +1,12 @@
+node_modules
+dist
+.angular
+.git
+.env*
+**/.env*
+**/*.pem
+**/*.pfx
+**/*.key
+**/*.p12
+db.json
+*.log

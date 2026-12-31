@@ -45,3 +45,28 @@ jobs:
           --include=src/app/features/cart/shopping-integration.spec.ts
           --include=src/app/features/checkout/checkout-day13.spec.ts
           --include=src/app/features/admin/admin-day14.spec.ts
+
+  publish-image:
+    needs: build-and-test
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Login to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Build and publish frontend image
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/silko-frontend:$GITHUB_SHA"
+          docker build --pull --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" -t "$IMAGE" .
+          docker push "$IMAGE"
