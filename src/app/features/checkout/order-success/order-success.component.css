@@ -217,6 +217,17 @@
 
 .confirmation-note p { margin: 0; font-size: 13px; }
 
+.invoice-btn {
+  background: transparent;
+  color: inherit;
+  border: 1px solid currentColor;
+}
+
+.invoice-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 @media (max-width: 650px) {
   .success-page { padding-top: var(--space-6); }
   .success-card { padding: var(--space-7) var(--space-4) var(--space-5); border-radius: var(--radius-lg); }

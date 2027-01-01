@@ -150,7 +150,22 @@
 
     <!-- Continue Button -->
     <div class="success-actions">
+<button
+  type="button"
+  class="ok-btn invoice-btn"
+  [disabled]="invoiceDownloading()"
+  (click)="downloadInvoice(order.id)"
+>
+  {{ invoiceDownloading()
+      ? 'Downloading...'
+      : 'Download Invoice' }}
+</button>
 
+@if (invoiceError()) {
+  <p class="success-message" role="alert">
+    {{ invoiceError() }}
+  </p>
+}
       <button
         type="button"
         class="ok-btn"

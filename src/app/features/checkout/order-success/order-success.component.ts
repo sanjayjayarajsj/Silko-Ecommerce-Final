@@ -1,4 +1,4 @@
-import { Component, DestroyRef, inject } from '@angular/core';
+import { Component, DestroyRef, inject,signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CurrencyPipe } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -6,6 +6,7 @@ import { CustomerOrder, isConfirmedOrder } from '../customer-order.model';
 import { CustomerOrderService } from '../customer-order.service';
 import { apiErrorMessage } from '../../../core/models/api-response';
 import { handleImageError, PRODUCT_IMAGE_PLACEHOLDER } from '../../../shared/image-fallback';
+import { finalize } from 'rxjs';
 
 @Component({
   selector: 'app-order-success',
@@ -22,6 +23,8 @@ export class OrderSuccessComponent {
   order: CustomerOrder | null = null;
   loading = true;
   error = '';
+  readonly invoiceDownloading = signal(false);
+readonly invoiceError = signal('');
   handleImageError = handleImageError;
   placeholder = PRODUCT_IMAGE_PLACEHOLDER;
   get confirmed() { return this.order !== null && isConfirmedOrder(this.order); }
@@ -36,4 +39,28 @@ export class OrderSuccessComponent {
     });
   }
   goHome() { void this.router.navigate(['/home']); }
+  downloadInvoice(orderId: number): void {
+  if (!this.confirmed || this.invoiceDownloading()) {
+    return;
+  }
+
+  this.invoiceDownloading.set(true);
+  this.invoiceError.set('');
+
+  this.orders.downloadInvoice(orderId)
+    .pipe(
+      takeUntilDestroyed(this.destroy),
+      finalize(() => this.invoiceDownloading.set(false))
+    )
+    .subscribe({
+      next: pdf => {
+        this.orders.saveInvoice(pdf, orderId);
+      },
+      error: () => {
+        this.invoiceError.set(
+          'Unable to download invoice. Please try again.'
+        );
+      }
+    });
+}
 }
