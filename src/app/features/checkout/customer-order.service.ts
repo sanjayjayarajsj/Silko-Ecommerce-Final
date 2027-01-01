@@ -34,4 +34,34 @@ export class CustomerOrderService {
     return this.http.post<ApiResponse<unknown>>(`${this.url}/order-lifecycle/${id}/return`, { reason })
       .pipe(map(requireSuccess), switchMap(() => this.getOrder(id)));
   }
+  downloadInvoice(id: number) {
+  return this.http.get(
+    `${this.url}/order/${id}/invoice`,
+    { responseType: 'blob' }
+  ).pipe(
+    map(pdf => {
+      if (!pdf.size || pdf.type !== 'application/pdf') {
+        throw new Error('Invalid invoice response.');
+      }
+
+      return pdf;
+    })
+  );
+}
+
+saveInvoice(pdf: Blob, orderId: number): void {
+  const url = URL.createObjectURL(pdf);
+
+  const link = document.createElement('a');
+
+  link.href = url;
+  link.download =
+    `SILKO-INV-${String(orderId).padStart(6, '0')}.pdf`;
+
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 }

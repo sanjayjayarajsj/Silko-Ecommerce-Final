@@ -214,6 +214,18 @@
             </button>
 
             <div class="line-actions">
+              @if (canDownloadInvoice(order)) {
+  <button
+    type="button"
+    class="btn-outline"
+    [disabled]="downloadingInvoiceId() !== null"
+    (click)="downloadInvoice(order)"
+  >
+    {{ downloadingInvoiceId() === order.id
+        ? 'Downloading...'
+        : 'Download Invoice' }}
+  </button>
+}
               @if (canCancel(order)) {
                 <button type="button" class="btn-outline btn-danger-outline" [disabled]="busy()" (click)="askCancel(order)">
                   {{ order.status === 'Cancelling' ? 'Resume cancellation' : 'Cancel entire order' }}

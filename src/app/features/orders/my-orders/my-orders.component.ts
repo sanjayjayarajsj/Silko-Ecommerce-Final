@@ -2,7 +2,7 @@ import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Observable } from 'rxjs';
+import { Observable, finalize } from 'rxjs';
 import { CustomerOrder, canCancelCustomerOrder, canReturnCustomerOrder, canReconcileCustomerOrder,
   isConfirmedOrder } from '../../checkout/customer-order.model';
 import { CustomerOrderService } from '../../checkout/customer-order.service';
@@ -45,6 +45,9 @@ export class MyOrdersComponent {
   readonly cancelTarget = signal<CustomerOrder | null>(null);
   readonly returnTarget = signal<CustomerOrder | null>(null);
   readonly busy = signal(false);
+  readonly downloadingInvoiceId = signal<number | null>(null);
+
+canDownloadInvoice = isConfirmedOrder;
 
   flow = ['Pending', 'Confirmed', 'Shipped', 'Delivered'];
   returnFlow = ['ReturnRequested', 'ReturnApproved', 'Returning', 'Returned'];
@@ -161,4 +164,36 @@ export class MyOrdersComponent {
       }
     });
   }
+  downloadInvoice(order: CustomerOrder): void {
+
+  if (
+    !this.active() ||
+    !this.canDownloadInvoice(order) ||
+    this.downloadingInvoiceId() !== null
+  ) {
+    return;
+  }
+
+  this.downloadingInvoiceId.set(order.id);
+
+  this.orderService.downloadInvoice(order.id)
+    .pipe(
+      takeUntilDestroyed(this.destroy),
+      finalize(() => this.downloadingInvoiceId.set(null))
+    )
+    .subscribe({
+      next: pdf => {
+        if (!this.active()) return;
+
+        this.orderService.saveInvoice(pdf, order.id);
+      },
+      error: () => {
+        if (!this.active()) return;
+
+        this.toast.show(
+          'Unable to download invoice. Please try again.'
+        );
+      }
+    });
+}
 }
