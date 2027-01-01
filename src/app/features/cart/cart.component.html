@@ -14,6 +14,10 @@
   </div>
 
 
+  @if (error()) {
+    <p role="alert">{{ error() }} <button type="button" (click)="retry()">Retry</button></p>
+  }
+  @if (busy()) { <p role="status">Updating your cart…</p> }
   @if (cartItems | async; as items) {
 
     @if (items.length > 0) {
@@ -48,7 +52,7 @@
                   >
                     <img
                       [src]="item.product.image"
-                      [alt]="item.product.name"
+                      [alt]="item.product.name" (error)="handleImageError($event)"
                       loading="lazy"
                     >
                   </a>
@@ -66,7 +70,8 @@
                   </h3>
 
                   <p class="price">
-                    ₹{{ item.product.price.toLocaleString('en-US') }}
+                    @if (!item.isAvailable && item.product.price === 0) { Unavailable } @else { ₹{{ item.product.price.toLocaleString('en-US') }} }
+                    @if (!item.isAvailable) { <span role="status">Unavailable at this quantity</span> }
                   </p>
 
                 </div>
@@ -79,7 +84,7 @@
 
                 <button
                   type="button"
-                  (click)="decrease(item.product.id)"
+                  (click)="decrease(item.product.id)" [disabled]="busy()"
                   aria-label="Decrease quantity"
                 >
                   −
@@ -92,7 +97,7 @@
                 <button
                   type="button"
                   (click)="increase(item.product.id)"
-                  [disabled]="item.quantity >= maxQuantityPerProduct"
+                  [disabled]="busy() || !item.isAvailable || item.quantity >= maxQuantityPerProduct"
                   aria-label="Increase quantity"
                 >
                   +
@@ -103,7 +108,7 @@
 
               <!-- Item Total -->
               <p class="item-total">
-                ₹{{ (item.product.price * item.quantity).toLocaleString('en-US') }}
+                @if (!item.isAvailable && item.product.price === 0) { Unavailable } @else { ₹{{ (item.product.price * item.quantity).toLocaleString('en-US') }} }
               </p>
 
 
@@ -111,7 +116,7 @@
               <button
                 type="button"
                 class="remove-btn"
-               (click)="openRemoveDialog(item.product.id)"
+               (click)="openRemoveDialog(item.product.id)" [disabled]="busy()"
               >
                 <span>×</span>
                 Remove
@@ -196,7 +201,7 @@
           <button
             type="button"
             class="checkout-btn"
-            routerLink="/checkout"
+            routerLink="/checkout" [disabled]="busy() || !!error() || hasUnavailableItems()"
           >
             Proceed to Checkout
             <span>→</span>
@@ -218,7 +223,7 @@
       </div>
 
 
-    } @else {
+    } @else if (!busy() && !error()) {
 
       <!-- ==============================
            EMPTY CART

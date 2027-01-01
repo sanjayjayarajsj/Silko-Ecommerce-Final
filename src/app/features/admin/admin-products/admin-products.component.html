@@ -5,7 +5,11 @@
       <h1>Products</h1>
       <p class="subtitle">{{ filteredProducts.length }} of {{ allProducts.length }} products</p>
     </div>
-    <a routerLink="/admin/products/add" class="add-btn">+ Add Product</a>
+    <div class="filters">
+      <a routerLink="/admin/categories" class="add-btn">Categories</a>
+      <a routerLink="/admin/inventory" class="add-btn">Inventory</a>
+      <a routerLink="/admin/products/add" class="add-btn">+ Add Product</a>
+    </div>
   </div>
 
   <div class="filters">
@@ -36,7 +40,7 @@
 
   @if (loading) {
     <p class="loading">Loading...</p>
-  } @else {
+  } @else if (error) { <p role="alert">{{ error }}</p><button (click)="loadProducts()">Try again</button> } @else {
 
     <div class="table-wrap">
     <table class="products-table admin-table">
@@ -56,7 +60,7 @@
           @for (product of pagedProducts; track product.id) {
             <tr>
               <td class="image-cell">
-                <img [src]="product.image" [alt]="product.name" class="row-image" loading="lazy">
+                <img [src]="product.image" [alt]="product.name" class="row-image" loading="lazy" (error)="handleImageError($event)">
               </td>
               <td data-label="Name">{{ product.name }}</td>
               <td data-label="Brand">{{ product.brand }}</td>
@@ -64,13 +68,7 @@
               <td data-label="Price">₹{{ product.price }}</td>
               <td data-label="Stock">
                 <div class="stock-cell">
-                  <input
-                    type="number"
-                    min="0"
-                    [(ngModel)]="product.stock"
-                    (change)="updateStock(product)"
-                    class="stock-input"
-                  >
+                  <span>{{ product.stock }}</span>
                   @if (product.stock === 0) {
                     <span class="badge out">Out of stock</span>
                   } @else if (product.stock <= 5) {
@@ -80,7 +78,7 @@
               </td>
               <td class="actions-cell">
                 <a [routerLink]="['/admin/products/edit', product.id]">Edit</a>
-                <button (click)="openDeleteDialog(product)">Delete</button>
+                <a [routerLink]="['/admin/inventory']" [queryParams]="{ search: product.name }">Adjust stock</a><button [disabled]="busy" (click)="openDeleteDialog(product)">Delete</button>
               </td>
             </tr>
           } @empty {
@@ -105,8 +103,8 @@
 @if (showDeleteDialog && productToDelete) {
 
   <app-confirmation-dialog
-    title="Move to Deleted Products?"
-    [message]="'&quot;' + productToDelete.name + '&quot; will be hidden from the shop. You can restore it later.'"
+    title="Delete Product?"
+    [message]="'&quot;' + productToDelete.name + '&quot; will be removed from the active catalog. Restore is not supported by the current API.'"
     (confirmed)="deleteProduct()"
     (cancelled)="closeDeleteDialog()"
   />

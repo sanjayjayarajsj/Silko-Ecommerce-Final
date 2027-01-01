@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, DestroyRef, inject } from '@angular/core';
 import { AsyncPipe } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -7,12 +7,14 @@ import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { Address } from '../address/address.model';
 import { User } from '../auth/user.model';
-import { selectAddresses } from '../../store/address/address.selectors';
-import { loadAddresses, addAddress, removeAddress, clearAddresses } from '../../store/address/address.actions';
+import { selectAddresses, selectAddressBusy, selectAddressError } from '../../store/address/address.selectors';
+import { loadAddresses, addAddress, editAddress, setDefaultAddress, removeAddress, clearAddresses, addressMutationSuccess, addressMutationConfirmed } from '../../store/address/address.actions';
 import { clearCart } from '../../store/cart/cart.actions';
 import { clearWishlist } from '../../store/wishlist/wishlist.actions';
 import { sanitizeNameInput,sanitizeAddressInput,sanitizePincodeInput,isValidName,isValidCity,isValidAddress,isValidPincode,isValidPhone, sanitizePhoneInput } from '../../shared/form-validators';
-import { validateImageFile, fileToResizedDataUrl } from '../../shared/image-file';
+import { Actions, ofType } from '@ngrx/effects';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { apiErrorMessage } from '../../core/models/api-response';
 import { ConfirmationDialogComponent } from '../../shared/confirmation-dialog/confirmation-dialog.component';
 import { MAX_ADDRESSES } from '../../store/address/address.state';
 
@@ -28,6 +30,18 @@ export class ProfileComponent {
   private authService = inject(AuthService);
   private toast = inject(ToastService);
   private router = inject(Router);
+  private destroyRef = inject(DestroyRef);
+  private actions$ = inject(Actions);
+  readonly addressBusy = this.store.selectSignal(selectAddressBusy);
+  readonly addressError = this.store.selectSignal(selectAddressError);
+  editingAddressId: number | string | undefined;
+  state = '';
+  showPasswordForm = false;
+  currentPassword = '';
+  newPassword = '';
+  confirmNewPassword = '';
+  changingPassword = false;
+  passwordError = '';
 
   user$ = this.authService.getCurrentUser();
   addresses$ = this.store.select(selectAddresses);
@@ -39,7 +53,6 @@ export class ProfileComponent {
   }
   showAddForm = false;
   addressSubmitted = false;
-  addressType: 'Home' | 'Work' = 'Home';
   fullName = '';
   phone = '';
   address = '';
@@ -58,6 +71,32 @@ selectedAddressId: string | number | undefined;
 
   constructor() {
     this.store.dispatch(loadAddresses());
+    this.actions$.pipe(ofType(addressMutationSuccess, addressMutationConfirmed), takeUntilDestroyed(this.destroyRef)).subscribe(action => {
+      if (action.operation === 'add' || action.operation === 'edit') this.resetAddressForm();
+    });
+  }
+
+  retryAddresses() { this.store.dispatch(loadAddresses()); }
+
+  changePassword() {
+    if (this.changingPassword) return;
+    this.passwordError = '';
+    if (!this.currentPassword || this.newPassword.length < 6 || this.newPassword !== this.confirmNewPassword) {
+      this.passwordError = 'Enter your current password and matching new passwords (at least 6 characters).';
+      return;
+    }
+    this.changingPassword = true;
+    this.authService.changePassword(this.currentPassword, this.newPassword)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.currentPassword = this.newPassword = this.confirmNewPassword = '';
+          this.authService.logout();
+          this.toast.show('Password changed. Please log in again.');
+          this.router.navigate(['/login']);
+        },
+        error: error => { this.changingPassword = false; this.passwordError = apiErrorMessage(error); }
+      });
   }
 
   startEdit(user: User): void {
@@ -100,7 +139,7 @@ selectedAddressId: string | number | undefined;
 
     this.savingName = true;
 
-    this.authService.updateName(user.id, newName).subscribe({
+    this.authService.updateName(user.id, newName).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
         this.savingName = false;
         this.editing = false;
@@ -109,9 +148,9 @@ selectedAddressId: string | number | undefined;
         // Re-fetch so the card shows the saved name (same approach as the picture upload).
         this.user$ = this.authService.getCurrentUser();
       },
-      error: () => {
+      error: error => {
         this.savingName = false;
-        this.toast.show('Something went wrong. Please try again.');
+        this.toast.show(apiErrorMessage(error));
       }
     });
   }
@@ -132,50 +171,13 @@ logout(): void {
 
   this.showLogoutDialog = false;
 
-  this.toast.show('Logged out successfully');
   this.router.navigate(['/home']);
 }
 
   onProfilePictureSelected(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    if (!file) {
-      return;
-    }
-    const error = validateImageFile(file);
-    if (error) {
-      this.toast.show(error.message);
-      input.value = '';
-      return;
-    }
-    const userId = this.authService.getUserId();
-    if (!userId) {
-      input.value = '';
-      return;
-    }
-    this.uploadingPicture = true;
-
-    fileToResizedDataUrl(file, 300)
-      .then(dataUrl => this.authService.updateProfilePicture(userId, dataUrl).subscribe({
-        next: () => {
-          this.uploadingPicture = false;
-          this.toast.show('Profile picture updated');
-          // Reassign so the async pipe in the template re-fetches the
-          // now-updated user record.
-          this.user$ = this.authService.getCurrentUser();
-        },
-        error: () => {
-          this.uploadingPicture = false;
-          this.toast.show('Something went wrong. Please try again.');
-        }
-      }))
-      .catch(() => {
-        this.uploadingPicture = false;
-        this.toast.show('Could not process that image. Please try another one.');
-      })
-      .finally(() => {
-        input.value = '';
-      });
+    (event.target as HTMLInputElement).value = '';
+    // The backend currently accepts a profile URL; no verified upload endpoint.
+    this.toast.show('Profile photo upload will be connected after cloud image setup.');
   }
   onFullNameInput(): void {
     this.fullName = sanitizeNameInput(this.fullName);
@@ -208,53 +210,58 @@ logout(): void {
     return isValidPincode(this.pincode);
   }
   saveAddress() {
-        if (this.addressLimitReached) {
+    if (this.addressBusy()) return;
+    if (this.editingAddressId === undefined && this.addressLimitReached) {
       this.toast.show(`You can save up to ${MAX_ADDRESSES} addresses.`);
       return;
     }
     this.addressSubmitted = true;
-
-    if (
-      !this.isValidPhoneNumber() ||
-      !this.isValidFullName() ||
-      !this.isValidAddressLine() ||
-      !this.isValidCityName() ||
-      !this.isValidPin()
-    ) {
+    if (!this.isValidPhoneNumber() || !this.isValidFullName() || !this.isValidAddressLine() ||
+      !this.isValidCityName() || !this.isValidPin() || !this.state.trim()) {
       this.toast.show('Please fill all address fields correctly');
       return;
     }
-    const userId = this.authService.getUserId();
-    if (!userId) {
-      return;
-    }
-    const newAddress: Address = {
-      userId: userId,
-      type: this.addressType,
-      fullName: this.fullName,
-      address: this.address,
-      city: this.city,
-      phone: this.phone,
-      pincode: this.pincode
+    const address: Address = {
+      fullName: this.fullName, address: this.address, city: this.city,
+      state: this.state, phone: this.phone, pincode: this.pincode
     };
-    this.store.dispatch(addAddress({ address: newAddress }));
-    this.toast.show('Address saved');
-    this.fullName = '';
-    this.phone = '';
-    this.address = '';
-    this.city = '';
-    this.pincode = '';
-    this.addressType = 'Home';
+    if (this.editingAddressId === undefined) this.store.dispatch(addAddress({ address }));
+    else this.store.dispatch(editAddress({ id: this.editingAddressId, address }));
+  }
+
+  private resetAddressForm() {
+    this.fullName = this.phone = this.address = this.city = this.state = this.pincode = '';
+    this.editingAddressId = undefined;
     this.showAddForm = false;
     this.addressSubmitted = false;
   }
+
+  startEditAddress(addr: Address) {
+    if (this.addressBusy() || addr.id === undefined) return;
+    this.editingAddressId = addr.id;
+    this.fullName = addr.fullName;
+    this.phone = addr.phone ?? '';
+    this.address = addr.address;
+    this.city = addr.city;
+    this.state = addr.state ?? '';
+    this.pincode = addr.pincode;
+    this.showAddForm = true;
+    this.addressSubmitted = false;
+  }
+
+  makeDefault(addr: Address) {
+    if (!this.addressBusy() && addr.id !== undefined && !addr.isDefault)
+      this.store.dispatch(setDefaultAddress({ id: addr.id }));
+  }
+
   toggleAddForm(): void {
-    if (!this.showAddForm && this.addressLimitReached) {
+    if (this.addressBusy()) return;
+    if (this.showAddForm) { this.resetAddressForm(); return; }
+    if (this.addressLimitReached) {
       this.toast.show(`You can save up to ${MAX_ADDRESSES} addresses. Remove one to add another.`);
       return;
     }
-    this.showAddForm = !this.showAddForm;
-    this.addressSubmitted = false;
+    this.showAddForm = true;
   }
  openDeleteAddressDialog(id: string | number | undefined): void {
   if (id === undefined) {
@@ -271,7 +278,7 @@ closeDeleteAddressDialog(): void {
 }
 
 deleteAddress(): void {
-  if (this.selectedAddressId === undefined) {
+  if (this.addressBusy() || this.selectedAddressId === undefined) {
     return;
   }
 
@@ -279,7 +286,6 @@ deleteAddress(): void {
     removeAddress({ id: this.selectedAddressId })
   );
 
-  this.toast.show('Address removed');
 
   this.closeDeleteAddressDialog();
 }

@@ -37,7 +37,6 @@
 .hero-overlay {
   position: absolute;
   inset: 0;
-
   background:
     /* soft pool of shade behind the headline and buttons */
     radial-gradient(

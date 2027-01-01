@@ -1,9 +1,9 @@
 import { isDevMode } from '@angular/core';
 
-// The only place the backend address lives.
-//  - `ng serve` (dev)  -> your local json-server  (npm run api)
-//  - production build  -> your hosted API (Render etc.)
-// After you deploy the API, paste its public URL below (no trailing slash).
-const PRODUCTION_API_URL = 'https://YOUR-SILKO-API.onrender.com';
+// Set this to the deployed HTTPS gateway in Day 15.
+const PRODUCTION_API_URL = '';
 
-export const API_URL = isDevMode() ? 'http://localhost:3000' : PRODUCTION_API_URL;
+export const API_URL = isDevMode() ? 'http://localhost:5000' : PRODUCTION_API_URL;
+export const USER_API_URL = `${API_URL}/user-service/api`;
+export const PRODUCT_API_URL = `${API_URL}/product-service/api`;
+export const ORDER_API_URL = `${API_URL}/order-service/api`;

@@ -1,121 +1,45 @@
-import { Component, inject } from '@angular/core';
+import { Component, DestroyRef, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { User } from '../../auth/user.model';
-import { AuthService } from '../../../core/services/auth.service';
+import { Subscription } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { AdminApiService } from '../admin-api.service';
+import { CustomerDto } from '../admin-api.model';
 import { ToastService } from '../../../core/services/toast.service';
+import { apiErrorMessage } from '../../../core/models/api-response';
 import { ConfirmationDialogComponent } from '../../../shared/confirmation-dialog/confirmation-dialog.component';
-@Component({
-  selector: 'app-admin-users',
-  standalone: true,
-  imports: [FormsModule, RouterLink, ConfirmationDialogComponent],
-  templateUrl: './admin-users.component.html',
-  styleUrl: './admin-users.component.css'
-})
+@Component({ selector:'app-admin-users', standalone:true, imports:[FormsModule, RouterLink, ConfirmationDialogComponent],
+  templateUrl:'./admin-users.component.html', styleUrl:'./admin-users.component.css' })
 export class AdminUsersComponent {
-  private authService = inject(AuthService);
-  private toast = inject(ToastService);
-
-  loading = true;
-showStatusDialog = false;
-userToToggle: User | null = null;
-  allUsers: User[] = [];
-  filteredUsers: User[] = [];
-  pagedUsers: User[] = [];
-
-  // The logged-in admin can't deactivate their own account from here.
-  currentUserId = this.authService.getUserId();
-
-  searchTerm = '';
-  statusFilter: 'All' | 'Active' | 'Inactive' = 'All';
-
-  currentPage = 1;
-  pageSize = 10;
-  totalPages = 1;
-
-  constructor() {
-    this.loadUsers();
-  }
+  private api = inject(AdminApiService); private toast = inject(ToastService); private destroy = inject(DestroyRef);
+  private read?: Subscription;
+  loading = true; error = ''; busy = false;
+  userToToggle: CustomerDto | null = null;
+  pagedUsers: CustomerDto[] = []; totalCount = 0;
+  searchTerm = ''; statusFilter: 'All'|'Active'|'Inactive' = 'All';
+  currentPage = 1; pageSize = 10; totalPages = 1;
+  constructor() { this.loadUsers(); }
   loadUsers() {
-    this.loading = true;
-    this.authService.getAllUsers().subscribe(users => {
-      this.allUsers = users;
-      this.applyFilters();
-      this.loading = false;
+    this.read?.unsubscribe(); this.loading = true; this.error = '';
+    this.read = this.api.customers({ search: this.searchTerm.trim(), active: this.statusFilter === 'All' ? undefined : this.statusFilter === 'Active', page: this.currentPage, pageSize: this.pageSize })
+      .pipe(takeUntilDestroyed(this.destroy)).subscribe({
+        next: page => { this.pagedUsers = page.items; this.totalCount = page.totalCount; this.totalPages = Math.max(1,Math.ceil(page.totalCount/page.pageSize)); this.loading = false;
+          if (this.currentPage > this.totalPages) { this.currentPage = this.totalPages; this.loadUsers(); } },
+        error: e => { this.error = apiErrorMessage(e); this.loading = false; }
+      });
+  }
+  onFilterChange() { this.currentPage = 1; this.loadUsers(); }
+  goToPage(page: number) { if (page >= 1 && page <= this.totalPages) { this.currentPage = page; this.loadUsers(); } }
+  isActive(user: CustomerDto) { return user.active; }
+  openStatusDialog(user: CustomerDto) { if (!this.busy) this.userToToggle = user; }
+  closeStatusDialog() { this.userToToggle = null; }
+  toggleActive() {
+    const user = this.userToToggle;
+    if (!user || this.busy) return;
+    this.busy = true; this.userToToggle = null;
+    this.api.setCustomerActive(user.id, !user.active).pipe(takeUntilDestroyed(this.destroy)).subscribe({
+      next: updated => { this.toast.show(updated.active ? 'Customer unblocked' : 'Customer blocked'); this.busy = false; this.loadUsers(); },
+      error: e => { this.toast.show(apiErrorMessage(e)); this.busy = false; this.loadUsers(); }
     });
   }
-  isActive(user: User): boolean {
-    return user.active !== false;
-  }
-  onFilterChange() {
-    this.currentPage = 1;
-    this.applyFilters();
-  }
-  applyFilters() {
-    let result = this.allUsers;
-
-    const term = this.searchTerm.trim().toLowerCase();
-    if (term) {
-      result = result.filter(u =>
-        u.name.toLowerCase().includes(term) ||
-        u.email.toLowerCase().includes(term)
-      );
-    }
-    if (this.statusFilter === 'Active') {
-      result = result.filter(u => this.isActive(u));
-    } else if (this.statusFilter === 'Inactive') {
-      result = result.filter(u => !this.isActive(u));
-    }
-    this.filteredUsers = result;
-    this.totalPages = Math.max(1, Math.ceil(result.length / this.pageSize));
-
-    if (this.currentPage > this.totalPages) {
-      this.currentPage = this.totalPages;
-    }
-
-    this.updatePagedUsers();
-  }
-  updatePagedUsers() {
-    const start = (this.currentPage - 1) * this.pageSize;
-    this.pagedUsers = this.filteredUsers.slice(start, start + this.pageSize);
-  }
-  goToPage(page: number) {
-    this.currentPage = page;
-    this.updatePagedUsers();
-  }
-openStatusDialog(user: User): void {
-  this.userToToggle = user;
-  this.showStatusDialog = true;
-}
-
-closeStatusDialog(): void {
-  this.showStatusDialog = false;
-  this.userToToggle = null;
-}
-
-toggleActive(): void {
-  const user = this.userToToggle;
-
-  if (!user) {
-    return;
-  }
-
-  const nextActive = !this.isActive(user);
-
-  this.authService.setUserActive(user.id!, nextActive).subscribe({
-    next: () => {
-      user.active = nextActive;
-
-      this.toast.show(
-        `${user.name}'s account is now ${nextActive ? 'active' : 'deactivated'}`
-      );
-
-      this.closeStatusDialog();
-    },
-    error: () => {
-      this.toast.show('Could not update this account. Please try again.');
-      this.closeStatusDialog();
-    }
-  });
-}
 }

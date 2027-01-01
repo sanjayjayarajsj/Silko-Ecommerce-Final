@@ -73,7 +73,6 @@ addToCart() {
         userId: userId
       })
     );
-    this.toast.show('Added to cart');
   });
 }
 addProductToWishlist(event: Event) {
@@ -109,7 +108,6 @@ addProductToWishlist(event: Event) {
         userId: userId
       })
     );
-    this.toast.show('Added to Wishlist');
   });
 }
 
@@ -125,6 +123,6 @@ buyNow(event: Event) {
   }
 
   this.buyNowService.setItem(this.product(), 1);
-  this.router.navigate(['/checkout']);
+  this.router.navigate(['/checkout'], { queryParams: { buyNow: this.product().id } });
 }
 }

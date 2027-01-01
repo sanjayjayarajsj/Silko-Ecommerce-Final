@@ -16,7 +16,7 @@ export interface ReturnFormData {
       <div class="dialog">
 
                 <h2>Return {{ productName || ('order #' + orderId) }}</h2>
-          <p class="sub">Tell us why you want to return this item.</p>
+          <p class="sub">Tell us why you want to return {{ productName ? 'this item' : 'the entire order' }}.</p>
 
         <label>Reason</label>
         <select [(ngModel)]="reason" name="reason">

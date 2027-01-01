@@ -62,7 +62,7 @@
 
       <input
         type="search"
-        placeholder="Search by name, brand or style..."
+        placeholder="Search by name or brand..."
         aria-label="Search watches"
         [value]="searchBox()"
         (input)="onSearchInput($any($event.target).value)"
@@ -221,7 +221,7 @@
 
       <!-- Phones: closes the filter panel -->
       <button type="button" class="filter-done" (click)="toggleFilters()">
-        Show {{ filtered().length }} {{ filtered().length === 1 ? 'watch' : 'watches' }}
+        Show {{ totalCount() }} {{ totalCount() === 1 ? 'watch' : 'watches' }}
       </button>
 
     </aside>
@@ -257,12 +257,12 @@
 
       <p class="result-count" aria-live="polite">
         @if (!showSkeleton() && !showError()) {
-          @if (filtered().length === 0) {
+          @if (totalCount() === 0) {
             No watches found
           } @else {
             Showing <strong>{{ rangeStart() }}–{{ rangeEnd() }}</strong>
-            of <strong>{{ filtered().length }}</strong>
-            {{ filtered().length === 1 ? 'watch' : 'watches' }}
+            of <strong>{{ totalCount() }}</strong>
+            {{ totalCount() === 1 ? 'watch' : 'watches' }}
           }
         }
       </p>
@@ -343,7 +343,7 @@
           }
         </div>
 
-      } @else if (filtered().length === 0) {
+      } @else if (totalCount() === 0) {
 
         <!-- Nothing matches -->
         <div class="state-box">

@@ -1,7 +1,7 @@
 // Shared fallback used on every product <img>. If the real image file is
 // missing (e.g. images/titan1.jpg not present in public/images), this swaps
 // in a simple inline watch icon instead of showing a broken image icon.
-const PLACEHOLDER =
+export const PRODUCT_IMAGE_PLACEHOLDER =
   'data:image/svg+xml;utf8,' +
   encodeURIComponent(`
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
@@ -17,5 +17,5 @@ const PLACEHOLDER =
 export function handleImageError(event: Event) {
   const img = event.target as HTMLImageElement;
   img.onerror = null;
-  img.src = PLACEHOLDER;
+  img.src = PRODUCT_IMAGE_PLACEHOLDER;
 }

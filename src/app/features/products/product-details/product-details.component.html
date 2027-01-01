@@ -120,7 +120,7 @@
 
         </div>
 
-      } @else {
+      } @else if (reviewsLoaded() && !reviewsFailed()) {
 
         <div class="rating">
 
@@ -129,7 +129,7 @@
             class="review-count review-link"
             (click)="scrollToReviews()"
           >
-            No reviews yet. Be the first to review
+            No reviews yet
           </button>
 
         </div>
@@ -355,34 +355,24 @@
         <!-- Summary -->
         <div class="reviews-summary">
 
-          @if (reviews().length > 0) {
+          @if (reviewCount() > 0) {
 
             <div class="summary-score">
 
-              <span class="summary-number">{{ summaryAverage().toFixed(1) }}</span>
+              <span class="summary-number">{{ rating().toFixed(1) }}</span>
 
               <div>
-                <div class="stars" role="img" [attr.aria-label]="summaryAverage().toFixed(1) + ' out of 5 stars'">
-                  @for (filled of starsOf(summaryAverage()); track $index) {
+                <div class="stars" role="img" [attr.aria-label]="rating().toFixed(1) + ' out of 5 stars'">
+                  @for (filled of starsOf(rating()); track $index) {
                     <span [class.filled]="filled" aria-hidden="true">★</span>
                   }
                 </div>
                 <span class="summary-count">
-                  Based on {{ reviews().length }} {{ reviews().length === 1 ? 'review' : 'reviews' }}
+                  Based on {{ reviewCount() }} {{ reviewCount() === 1 ? 'review' : 'reviews' }}
                 </span>
               </div>
 
             </div>
-
-            <ul class="distribution">
-              @for (row of distribution(); track row.stars) {
-                <li>
-                  <span class="dist-label">{{ row.stars }} ★</span>
-                  <span class="dist-bar"><span [style.width.%]="row.percent"></span></span>
-                  <span class="dist-count">{{ row.count }}</span>
-                </li>
-              }
-            </ul>
 
           } @else {
 
@@ -405,7 +395,7 @@
               (submit)="$event.preventDefault(); submitReview()"
             >
 
-              <h3>{{ editing() ? 'Edit your review' : 'Write a review' }}</h3>
+              <h3>Write or update your review</h3>
 
               <div class="star-picker" role="radiogroup" aria-label="Your rating">
                 @for (star of ratingStars; track star) {
@@ -419,15 +409,6 @@
                   >★</button>
                 }
               </div>
-
-              <input
-                type="text"
-                maxlength="80"
-                placeholder="Headline (optional)"
-                aria-label="Review headline"
-                [value]="draftTitle()"
-                (input)="draftTitle.set($any($event.target).value)"
-              >
 
               <textarea
                 rows="4"
@@ -445,17 +426,20 @@
               <div class="form-actions">
                 <span class="char-count">{{ draftComment().length }}/1000</span>
 
-                @if (editing()) {
-                  <button type="button" class="btn-plain" (click)="cancelEdit()">Cancel</button>
-                }
-
+                <button type="button" class="btn-plain" [disabled]="submitting()" (click)="pendingDelete.set(true)">Delete my review</button>
                 <button type="submit" class="btn-review" [disabled]="submitting()">
-                  {{ submitting() ? 'Saving…' : (editing() ? 'Save changes' : 'Submit review') }}
+                  {{ submitting() ? 'Saving…' : 'Save my review' }}
                 </button>
               </div>
 
             </form>
 
+          } @else if (eligibility() === 'loading') {
+            <p class="review-login">Checking review eligibility…</p>
+          } @else if (eligibility() === 'error') {
+            <p class="review-login">Could not check review eligibility. Reload the page to try again.</p>
+          } @else if (loggedIn) {
+            <p class="review-login">Only customers with an eligible delivered order can review this watch.</p>
           } @else if (!loggedIn) {
 
             <p class="review-login">
@@ -470,7 +454,7 @@
 
             <div class="review-list">
 
-              @for (review of shownReviews(); track review.id) {
+              @for (review of reviews(); track review.id) {
 
                 <article class="review">
 
@@ -480,42 +464,26 @@
                         <span [class.filled]="filled" aria-hidden="true">★</span>
                       }
                     </div>
-                    @if (review.title) {
-                      <strong class="review-title">{{ review.title }}</strong>
-                    }
                   </div>
 
                   <p class="review-meta">
-                    {{ review.userName }}
-                    @if (review.userId === currentUserId) {
-                      <span class="you-tag">You</span>
-                    }
-                    · {{ review.createdAt | date:'d MMM y' }}
+                    Customer · {{ review.createdAt | date:'d MMM y' }}
                     @if (review.updatedAt) {
                       <span>(edited)</span>
-                    }
-                    @if (review.verifiedPurchase) {
-                      <span class="verified">✓ Verified purchase</span>
                     }
                   </p>
 
                   <p class="review-text">{{ review.comment }}</p>
 
-                  @if (review.userId === currentUserId) {
-                    <div class="review-actions">
-                      <button type="button" (click)="startEdit()">Edit</button>
-                      <button type="button" class="danger" (click)="askDelete(review)">Delete</button>
-                    </div>
-                  }
-
                 </article>
 
               }
 
-              @if (reviews().length > shownReviews().length) {
-                <button type="button" class="btn-more-reviews" (click)="showMoreReviews()">
-                  Show more reviews
-                </button>
+              @if (reviewPage() > 1) {
+                <button type="button" class="btn-more-reviews" (click)="goToReviewPage(reviewPage() - 1)">Previous reviews</button>
+              }
+              @if (moreReviews()) {
+                <button type="button" class="btn-more-reviews" (click)="goToReviewPage(reviewPage() + 1)">Next reviews</button>
               }
 
             </div>
@@ -597,9 +565,9 @@
 <!-- Delete review confirmation -->
 @if (pendingDelete()) {
   <app-confirmation-dialog
-    title="Delete this review?"
+    title="Delete your review?"
     message="This cannot be undone."
     (confirmed)="confirmDelete()"
-    (cancelled)="pendingDelete.set(null)"
+    (cancelled)="pendingDelete.set(false)"
   ></app-confirmation-dialog>
 }

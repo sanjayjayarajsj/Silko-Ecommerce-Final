@@ -1,53 +1,39 @@
-import { Component, PLATFORM_ID, inject } from '@angular/core';
-import { Router,RouterLink } from '@angular/router';
-import { CurrencyPipe, isPlatformBrowser } from '@angular/common';
-
-interface OrderSuccessProduct {
-  id: number;
-  name: string;
-  brand: string;
-  price: number;
-  image: string;
-}
-
-interface OrderSuccessItem {
-  product: OrderSuccessProduct;
-  quantity: number;
-}
-
-interface OrderSuccessState {
-  orderId?: number;
-  total?: number;
-  items?: OrderSuccessItem[];
-  paymentMethod?: string;
-}
+import { Component, DestroyRef, inject } from '@angular/core';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { CurrencyPipe } from '@angular/common';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { CustomerOrder, isConfirmedOrder } from '../customer-order.model';
+import { CustomerOrderService } from '../customer-order.service';
+import { apiErrorMessage } from '../../../core/models/api-response';
+import { handleImageError, PRODUCT_IMAGE_PLACEHOLDER } from '../../../shared/image-fallback';
 
 @Component({
   selector: 'app-order-success',
   standalone: true,
-  imports: [CurrencyPipe,RouterLink],
+  imports: [CurrencyPipe, RouterLink],
   templateUrl: './order-success.component.html',
   styleUrl: './order-success.component.css'
 })
 export class OrderSuccessComponent {
-
   private router = inject(Router);
-
-  // History state only exists in the browser.
-  // The server has no navigation history state.
-  private state = (
-    isPlatformBrowser(inject(PLATFORM_ID))
-      ? history.state
-      : null
-  ) as OrderSuccessState | null;
-
-  orderId = this.state?.orderId;
-  total = this.state?.total;
-  items = this.state?.items ?? [];
-  paymentMethod = this.state?.paymentMethod;
-
-  goHome() {
-    this.router.navigate(['/home']);
+  private route = inject(ActivatedRoute);
+  private orders = inject(CustomerOrderService);
+  private destroy = inject(DestroyRef);
+  order: CustomerOrder | null = null;
+  loading = true;
+  error = '';
+  handleImageError = handleImageError;
+  placeholder = PRODUCT_IMAGE_PLACEHOLDER;
+  get confirmed() { return this.order !== null && isConfirmedOrder(this.order); }
+  constructor() {
+    const id = Number(this.route.snapshot.queryParamMap.get('id'));
+    if (!Number.isInteger(id) || id <= 0) {
+      this.loading = false; this.error = 'No order selected.'; return;
+    }
+    this.orders.getOrder(id).pipe(takeUntilDestroyed(this.destroy)).subscribe({
+      next: order => { this.order = order; this.loading = false; },
+      error: error => { this.error = apiErrorMessage(error); this.loading = false; }
+    });
   }
+  goHome() { void this.router.navigate(['/home']); }
 }
-

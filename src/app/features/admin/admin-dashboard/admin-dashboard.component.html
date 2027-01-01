@@ -3,7 +3,9 @@
   <h1>Dashboard</h1>
   <p class="subtitle">Overview of your store</p>
 
-  @if (loading) {
+  @if (loadError) {
+    <p role="alert">{{ loadError }}</p><button type="button" (click)="load()">Try again</button>
+  } @else if (loading) {
     <div class="stat-grid">
       @for (i of [1,2,3,4,5]; track i) {
         <div class="stat-card">
@@ -17,27 +19,27 @@
     <div class="stat-grid">
       <div class="stat-card">
         <p class="stat-label">Total Products</p>
-        <p class="stat-value">{{ totalProducts }}</p>
+        <p class="stat-value">{{ products?.summary?.totalProducts }}</p>
       </div>
 
       <div class="stat-card warn">
         <p class="stat-label">Low Stock Products</p>
-        <p class="stat-value">{{ lowStockCount }}</p>
+        <p class="stat-value">{{ products?.summary?.lowStockProducts }}</p>
       </div>
 
       <div class="stat-card">
         <p class="stat-label">Total Orders</p>
-        <p class="stat-value">{{ totalOrders }}</p>
+        <p class="stat-value">{{ orders?.summary?.totalOrders }}</p>
       </div>
 
       <div class="stat-card">
-        <p class="stat-label">Total Revenue</p>
-        <p class="stat-value">₹{{ totalRevenue }}</p>
+        <p class="stat-label">Net Collected</p>
+        <p class="stat-value">{{ orders?.summary?.netCollectedAmount | currency:'INR':'symbol':'1.2-2' }}</p>
       </div>
 
       <div class="stat-card">
-        <p class="stat-label">Total Users</p>
-        <p class="stat-value">{{ totalUsers }}</p>
+        <p class="stat-label">Total Customers</p>
+        <p class="stat-value">{{ users?.totalCustomers }}</p>
       </div>
 
     </div>
@@ -46,79 +48,29 @@
 
       <div class="panel">
 
-        <div class="panel-header">
-
-          <h2>
-            Revenue Overview
-            <span class="panel-subtitle">{{ periodLabel }}</span>
-          </h2>
-
-          <div class="period-tabs">
-            @for (tab of periodTabs; track tab.value) {
-              <button
-                type="button"
-                class="period-tab"
-                [class.active]="period === tab.value"
-                (click)="setPeriod(tab.value)"
-              >
-                {{ tab.label }}
-              </button>
-            }
-          </div>
-
-        </div>
-
+        <div class="panel-header"><h2>Payment Summary</h2></div>
         <div class="revenue-summary">
-
-          <div>
-            <p class="summary-label">Revenue</p>
-            <p class="summary-value">{{ periodTotal | currency:'INR':'symbol':'1.0-0' }}</p>
-          </div>
-
-          <div>
-            <p class="summary-label">Orders</p>
-            <p class="summary-value">{{ periodOrders }}</p>
-          </div>
-
-          <div>
-            <p class="summary-label">Avg. order</p>
-            <p class="summary-value">{{ periodAverage | currency:'INR':'symbol':'1.0-0' }}</p>
-          </div>
-
+          <div><p class="summary-label">Gross collected</p><p class="summary-value">{{ orders?.summary?.grossCollectedAmount | currency:'INR':'symbol':'1.2-2' }}</p></div>
+          <div><p class="summary-label">Refunded</p><p class="summary-value">{{ orders?.summary?.refundedAmount | currency:'INR':'symbol':'1.2-2' }}</p></div>
+          <div><p class="summary-label">Outstanding COD</p><p class="summary-value">{{ orders?.summary?.outstandingCodAmount | currency:'INR':'symbol':'1.2-2' }}</p></div>
         </div>
-
-        <div class="bar-chart" [class.dense]="period === 'month'">
-          @for (point of revenueData; track point.key) {
-            <div class="bar-col">
-              <span class="bar-value">{{ compact(point.amount) }}</span>
-              <div class="bar-track">
-                <div
-                  class="bar-fill"
-                  [style.height.%]="(point.amount / maxRevenue) * 100"
-                  [title]="point.fullLabel + ': ' + (point.amount | currency:'INR':'symbol':'1.0-0') + ' from ' + point.orders + ' order(s)'"
-                ></div>
-              </div>
-              <span class="bar-label">{{ point.label }}</span>
-            </div>
-          }
+        <div class="revenue-summary">
+          <div><p class="summary-label">Active customers</p><p class="summary-value">{{ users?.activeCustomers }}</p></div>
+          <div><p class="summary-label">Blocked</p><p class="summary-value">{{ users?.blockedCustomers }}</p></div>
+          <div><p class="summary-label">Verified</p><p class="summary-value">{{ users?.verifiedCustomers }}</p></div>
         </div>
-
-        @if (periodOrders === 0) {
-          <p class="empty-note chart-empty">No revenue in this period.</p>
-        }
-
       </div>
 
       <div class="panel">
         <h2>Order Status</h2>
 
-        @if (totalOrders === 0) {
+        @if (!orders?.summary?.totalOrders) {
           <p class="empty-note">No orders yet.</p>
         } @else {
           <div class="donut-wrap">
             <div class="donut" [style.background]="statusGradient">
               <div class="donut-hole">
-                <span class="donut-total">{{ totalOrders }}</span>
+                <span class="donut-total">{{ orders?.summary?.totalOrders }}</span>
                 <span class="donut-caption">orders</span>
               </div>
             </div>
@@ -141,15 +93,19 @@
     </div>
 
     <div class="panel stock-alert-panel">
-      <h2>Stock Alerts</h2>
+      <h2>Stock Alerts (threshold: {{lowStockThreshold}})</h2>
+      <div class="revenue-summary">
+        <div><p class="summary-label">Categories</p><p class="summary-value">{{products?.summary?.totalCategories}}</p></div>
+        <div><p class="summary-label">Out of stock</p><p class="summary-value">{{products?.summary?.outOfStockProducts}}</p></div>
+        <div><p class="summary-label">Total stock</p><p class="summary-value">{{products?.summary?.totalStock}}</p></div>
+      </div>
 
-      @if (lowStockProducts.length === 0) {
+      @if (!products?.lowStockItems?.length) {
         <p class="empty-note">All products are well stocked.</p>
       } @else {
         <div class="stock-alert-list">
-          @for (product of lowStockProducts; track product.id) {
-            <a class="stock-alert-row" [routerLink]="['/admin/products/edit', product.id]">
-              <img [src]="product.image" [alt]="product.name">
+          @for (product of products?.lowStockItems; track product.productId) {
+            <a class="stock-alert-row" [routerLink]="['/admin/products/edit', product.productId]">
               <div class="stock-alert-info">
                 <p class="stock-alert-name">{{ product.name }}</p>
                 <p class="stock-alert-brand">{{ product.brand }}</p>
@@ -163,6 +119,22 @@
       }
     </div>
 
+    <div class="panel-grid">
+      <div class="panel"><h2>Recent Orders</h2>
+        @for (order of orders?.recentOrders; track order.id) {
+          <a class="stock-alert-row" [routerLink]="['/admin/orders', order.id]">
+            <div class="stock-alert-info"><p class="stock-alert-name">#{{ order.id }} · {{ order.status }}</p>
+              <p class="stock-alert-brand">{{ order.createdAt | date:'d MMM y' }} · {{ order.paymentStatus }}</p></div>
+            <strong>{{ order.totalAmount | currency:'INR':'symbol':'1.2-2' }}</strong>
+          </a>
+        } @empty { <p class="empty-note">No recent orders.</p> }
+      </div>
+      <div class="panel"><h2>Top Products</h2>
+        @for (product of orders?.topProducts; track product.productId) {
+          <div class="stock-alert-row"><div class="stock-alert-info"><p class="stock-alert-name">{{ product.productName }}</p><p class="stock-alert-brand">{{ product.totalQuantity }} sold</p></div><strong>{{ product.totalSales | currency:'INR':'symbol':'1.2-2' }}</strong></div>
+        } @empty { <p class="empty-note">No product sales yet.</p> }
+      </div>
+    </div>
   }
 
 </div>

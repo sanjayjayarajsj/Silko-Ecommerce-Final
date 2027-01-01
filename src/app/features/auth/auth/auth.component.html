@@ -62,7 +62,6 @@
             type="email"
             name="email"
             [(ngModel)]="email"
-            (ngModelChange)="onEmailChange($event)"
             #emailField="ngModel"
             placeholder="Enter your email"
             autocomplete="email"
@@ -118,20 +117,38 @@
           </div>
         }
 
-        <button type="submit" class="submit-btn" [disabled]="loginForm.invalid">
-          Login
+        <button type="submit" class="submit-btn" [disabled]="loginForm.invalid || submitting">
+          {{ submitting ? 'Signing in...' : 'Login' }}
         </button>
 
       </form>
 
-      @if (!isAdminEmail) {
-        <div class="auth-footer">
-          <p>
-            Don't have an account?
-            <a routerLink="/register">Create an account</a>
-          </p>
+      <div class="auth-footer">
+        <p><a routerLink="/forgot-password">Forgot password?</a></p>
+        <p><a routerLink="/verify-email">Need to verify your email?</a></p>
+        <p>Don't have an account? <a routerLink="/register">Create an account</a></p>
+      </div>
+
+    } @else if (step === 'form' && (mode === 'forgot' || mode === 'verify')) {
+
+      <div class="auth-header">
+        <h1>{{ mode === 'forgot' ? 'Reset your password' : 'Verify your email' }}</h1>
+        <p>Enter your email to request a code.</p>
+      </div>
+      <form #codeForm="ngForm" (ngSubmit)="requestCode()">
+        <div class="form-field">
+          <label for="recoveryEmail">Email address</label>
+          <input id="recoveryEmail" name="email" type="email" [(ngModel)]="email"
+                 required email autocomplete="email">
         </div>
-      }
+        @if (errorMessage) {
+          <div class="error-message" role="alert"><p>{{ errorMessage }}</p></div>
+        }
+        <button type="submit" class="submit-btn" [disabled]="codeForm.invalid || sending">
+          {{ sending ? 'Sending...' : 'Send code' }}
+        </button>
+      </form>
+      <div class="auth-footer"><a routerLink="/login">Back to login</a></div>
 
     } @else if (step === 'form') {
 
@@ -266,6 +283,10 @@
 
         </div>
 
+        @if (errorMessage) {
+          <div class="error-message" role="alert"><p>{{ errorMessage }}</p></div>
+        }
+
         <button
           type="submit"
           class="submit-btn"
@@ -288,17 +309,11 @@
       <!-- OTP verification -->
 
       <div class="auth-header">
-        <h1>Verify your email</h1>
-        <p>We sent a 6-digit code to <strong>{{ email }}</strong>.</p>
+        <h1>{{ mode === 'forgot' ? 'Set a new password' : 'Verify your email' }}</h1>
+        <p>Check <strong>{{ email }}</strong> for a 6-digit code.</p>
       </div>
 
-      @if (demoMode && demoOtp) {
-        <div class="demo-otp">
-          Demo mode &ndash; your OTP is <strong>{{ demoOtp }}</strong>
-        </div>
-      }
-
-      <form (ngSubmit)="verifyOtp()" autocomplete="off">
+      <form #otpForm="ngForm" (ngSubmit)="verifyOtp()" autocomplete="off">
 
         <div class="form-field">
 
@@ -321,22 +336,29 @@
             <p class="field-hint">{{ otpError }}</p>
           }
 
-          <p class="otp-timer" [class.expired]="secondsLeft === 0">
-            @if (secondsLeft > 0) {
-              OTP expires in <strong>{{ timerText }}</strong>
-            } @else {
-              OTP expired. Please request a new one.
-            }
-          </p>
-
         </div>
+
+        @if (mode === 'forgot') {
+          <div class="form-field">
+            <label for="newPassword">New password</label>
+            <input id="newPassword" name="password" type="password"
+                   [(ngModel)]="password" required minlength="6"
+                   pattern="^(?=.*[a-z])(?=.*[A-Z]).+$" autocomplete="new-password">
+          </div>
+          <div class="form-field">
+            <label for="resetConfirm">Confirm password</label>
+            <input id="resetConfirm" name="confirmPassword" type="password"
+                   [(ngModel)]="confirmPassword" required autocomplete="new-password">
+            @if (passwordsMismatch) { <p class="field-hint">Passwords do not match</p> }
+          </div>
+        }
 
         <button
           type="submit"
           class="submit-btn"
-          [disabled]="otpInput.length !== 6 || submitting || secondsLeft === 0"
+          [disabled]="otpForm.invalid || otpInput.length !== 6 || submitting || sending || passwordsMismatch"
         >
-          {{ submitting ? 'Verifying...' : 'Verify and create account' }}
+          {{ submitting ? 'Submitting...' : mode === 'forgot' ? 'Reset password' : 'Verify email' }}
         </button>
 
       </form>
@@ -350,12 +372,12 @@
           } @else if (secondsLeft > 0) {
             <span class="resend-wait">Resend available in {{ timerText }}</span>
           } @else {
-            <button type="button" class="link-btn" (click)="resendOtp()">Resend OTP</button>
+            <button type="button" class="link-btn" (click)="resendOtp()" [disabled]="submitting">Resend OTP</button>
           }
         </p>
 
         <p>
-          <button type="button" class="link-btn" (click)="backToForm()">Change details</button>
+          <button type="button" class="link-btn" (click)="backToForm()" [disabled]="sending || submitting">{{ mode === 'register' ? 'Verify existing account' : 'Change email' }}</button>
         </p>
 
       </div>

@@ -1,232 +1,45 @@
 <div class="order-details-page">
-
-  <a class="back-link" (click)="back()">&larr; Back to Orders</a>
-
-  @if (loading) {
-    <p class="loading">Loading...</p>
-  } @else if (order) {
-
+  <a class="back-link" routerLink="/admin/orders">&larr; Back to Orders</a>
+  @if(loading){<p class="loading">Loading...</p>}
+  @else if(error){<p role="alert">{{error}}</p><button (click)="load()">Try again</button>}
+  @else if(order){
     <div class="page-header">
-      <div>
-        <h1>Order #{{ order.id }}</h1>
-        <p class="subtitle">Placed on {{ order.createdAt | date:'d MMM y, h:mm a' }}</p>
-      </div>
-
-          <div class="status-control">
-        <label>Status</label>
-        <select
-          #statusSelect
-          [class]="'status-select status-' + order.status.toLowerCase()"
-          (change)="changeStatus(statusSelect.value, statusSelect)"
-          [disabled]="isStatusLocked(order.status)"
-        >
-          @for (status of statuses; track status) {
-            <option
-              [value]="status"
-              [selected]="status === order.status"
-              [disabled]="isOptionDisabled(order.status, status)"
-            >{{ status }}</option>
-          }
-        </select>
-
-        @if (canCancelOrder(order.status)) {
-          <button class="cancel-btn" (click)="openCancel()">Cancel Order</button>
-        }
+      <div><h1>Order #{{order.id}}</h1><p class="subtitle">Placed on {{order.createdAt|date:'d MMM y, h:mm a'}}</p></div>
+      <div class="status-control"><label>Status</label><span class="status-select" [class]="'status-'+order.status.toLowerCase()">{{order.status}}</span>
+        @if(canShip(order)){<button class="cancel-btn" [disabled]="busy" (click)="ask('ship')">Mark Shipped</button>}
+        @if(canCancel(order)){<button class="cancel-btn" [disabled]="busy" (click)="ask('cancel')">{{order.status==='Cancelling'?'Resume cancellation':'Cancel Order'}}</button>}
       </div>
     </div>
-
     <div class="details-grid">
-    @if (order.status === 'Cancelled' && order.cancelNote) {
-      <div class="card">
-        <h2>Cancellation note</h2>
-        <p>{{ order.cancelNote }}</p>
-        @if (order.cancelledAt) {
-          <p class="subtitle">Cancelled on {{ order.cancelledAt | date:'d MMM y, h:mm a' }}</p>
-        }
-      </div>
-    }
-        @if (order.returnRequest; as rr) {
-      <div class="card">
-        <h2>Return request</h2>
-        <p>Requested on {{ rr.requestedAt | date:'d MMM y, h:mm a' }}</p>
-        <p><strong>Reason:</strong> {{ rr.reason }}</p>
-        @if (rr.comment) {
-          <p><strong>Customer comment:</strong> {{ rr.comment }}</p>
-        }
-
-        <div class="return-control">
-          <label>Return status</label>
-          <select
-            #returnSelect
-            [class]="'status-select ' + returnStatusClass(rr.status)"
-            (change)="changeReturnStatus(returnSelect.value, returnSelect)"
-            [disabled]="isReturnLocked(rr.status)"
-          >
-            @for (s of returnOptions(rr.status); track s) {
-              <option
-                [value]="s"
-                [selected]="s === rr.status"
-                [disabled]="isReturnOptionDisabled(rr.status, s)"
-              >{{ s }}</option>
-            }
-          </select>
-
-          @if (canRejectReturn(rr.status) && !showRejectBox) {
-            <button class="cancel-btn" (click)="openReject()">Reject Return</button>
-          }
-        </div>
-
-        @if (rr.status === 'Rejected' && rr.adminNote) {
-          <p><strong>Rejection note:</strong> {{ rr.adminNote }}</p>
-        }
-
-        @if (showRejectBox) {
-          <div class="reject-box">
-            <textarea
-              rows="3"
-              maxlength="200"
-              [(ngModel)]="rejectNote"
-              name="rejectNote"
-              placeholder="Tell the customer why the return is rejected"
-            ></textarea>
-            @if (rejectSubmitted && rejectNote.trim().length < 5) {
-              <small class="reject-error">Please write at least 5 characters</small>
-            }
-            <div class="reject-actions">
-              <button class="cancel-btn" (click)="showRejectBox = false">Close</button>
-              <button class="cancel-btn confirm" (click)="confirmReject()">Reject Return</button>
-            </div>
-          </div>
-        }
-      </div>
-    }
-      <div class="card">
-        <h2>Customer &amp; Shipping</h2>
-        <p><strong>{{ order.fullName }}</strong></p>
-        <p>{{ order.address }}</p>
-        <p>{{ order.city }} - {{ order.pincode }}</p>
-        @if (order.phone) {
-          <p>Phone: <strong>+91 {{ order.phone }}</strong></p>
-        }
-      </div>
-
-      <div class="card">
-        <h2>Payment</h2>
-        <p>Method: <strong>{{ order.paymentMethod }}</strong></p>
-        <p>Order total: <strong>₹{{ order.total }}</strong></p>
-        @if (order.refundedTotal) {
-          <p>Refunded / cancelled: <strong class="refund-text">− ₹{{ order.refundedTotal }}</strong></p>
-          <p>Net amount: <strong>₹{{ orderNetTotal(order) }}</strong></p>
-        }
-      </div>
-
-    </div>
-
-    <div class="card">
-      <h2>Items ({{ order.items.length }})</h2>
-
-      @for (item of order.items; track item.product.id) {
-        <div class="order-item-block" [class.item-cancelled]="item.cancelled">
-
-          <div class="order-item-row">
-            <img [src]="item.product.image" [alt]="item.product.name" loading="lazy">
-            <div class="item-info">
-              <p class="item-name">{{ item.product.name }}</p>
-              <p class="item-meta">{{ item.product.brand }} · Qty: {{ item.quantity }}</p>
-              <span class="item-chip" [class]="itemState(order, item).cssClass">{{ itemState(order, item).label }}</span>
-              @if (item.cancelled) {
-                <p class="item-meta">
-                  Cancelled by {{ item.cancelled.by === 'admin' ? 'the store' : 'the customer' }}
-                  · {{ item.cancelled.at | date:'d MMM y, h:mm a' }}
-                  @if (order.status !== 'Cancelled') { <br>Reason: {{ item.cancelled.note }} }
-                </p>
-              }
-            </div>
-            <div class="item-side">
-              <p class="item-price">₹{{ item.product.price * item.quantity }}</p>
-              @if (canCancelItem(item)) {
-                <button class="cancel-btn" (click)="openCancelItem(item)">Cancel item</button>
-              }
-            </div>
-          </div>
-
-          <!-- this item's return -->
-          @if (item.returnRequest; as rr) {
-            <div class="item-return">
-              <p><strong>Return requested</strong> on {{ rr.requestedAt | date:'d MMM y, h:mm a' }}</p>
-              <p><strong>Reason:</strong> {{ rr.reason }}</p>
-              @if (rr.comment) {
-                <p><strong>Customer comment:</strong> {{ rr.comment }}</p>
-              }
-
-              <div class="return-control">
-                <label>Return status</label>
-                <select
-                  #itemReturnSelect
-                  [class]="'status-select ' + returnStatusClass(rr.status)"
-                  (change)="changeItemReturnStatus(item, itemReturnSelect.value, itemReturnSelect)"
-                  [disabled]="isReturnLocked(rr.status)"
-                >
-                  @for (s of returnOptions(rr.status); track s) {
-                    <option
-                      [value]="s"
-                      [selected]="s === rr.status"
-                      [disabled]="isReturnOptionDisabled(rr.status, s)"
-                    >{{ s }}</option>
-                  }
-                </select>
-
-                @if (canRejectReturn(rr.status) && rejectItemId !== item.product.id) {
-                  <button class="cancel-btn" (click)="openItemReject(item)">Reject Return</button>
-                }
-              </div>
-
-              @if (rr.status === 'Rejected' && rr.adminNote) {
-                <p><strong>Rejection note:</strong> {{ rr.adminNote }}</p>
-              }
-
-              @if (rejectItemId === item.product.id) {
-                <div class="reject-box">
-                  <textarea
-                    rows="3"
-                    maxlength="200"
-                    [(ngModel)]="itemRejectNote"
-                    name="itemRejectNote"
-                    placeholder="Tell the customer why the return is rejected"
-                  ></textarea>
-                  @if (itemRejectSubmitted && itemRejectNote.trim().length < 5) {
-                    <small class="reject-error">Please write at least 5 characters</small>
-                  }
-                  <div class="reject-actions">
-                    <button class="cancel-btn" (click)="rejectItemId = null">Close</button>
-                    <button class="cancel-btn confirm" (click)="confirmItemReject(item)">Reject Return</button>
-                  </div>
-                </div>
-              }
-            </div>
-          }
-
+      <div class="card"><h2>Customer &amp; Shipping</h2><p><strong>{{order.customerName}}</strong></p><p>Customer #{{order.userId}}</p><p>{{order.deliveryAddress||'Delivery address unavailable'}}</p>@if(order.phone){<p>Phone: {{order.phone}}</p>}</div>
+      <div class="card"><h2>Payment</h2><p>Method: <strong>{{order.paymentMethod}}</strong></p><p>Status: <strong>{{order.paymentStatus}}</strong></p><p>Order total: <strong>{{order.totalAmount|currency:'INR':'symbol':'1.2-2'}}</strong></p></div>
+      @if(canDeliver(order)){
+        <div class="card"><h2>Delivery</h2>
+          @if(order.paymentMethod==='COD'){<label><input type="checkbox" [(ngModel)]="cashCollected" [disabled]="busy"> Cash collected in full from the customer</label>}
+          <button type="button" class="cancel-btn" [disabled]="busy||!allowed('deliver')" (click)="ask('deliver')">Mark Delivered</button>
         </div>
       }
+      @if(order.status==='ReturnRequested'){
+        <div class="card"><h2>Return request</h2><p>Return applies to the entire order.</p><p>The current order detail API does not include the return reason.</p>
+          <div class="return-control"><button class="cancel-btn" [disabled]="busy||!allowed('approve')" (click)="ask('approve')">Approve Return</button><button class="cancel-btn" [disabled]="busy||!allowed('reject')" (click)="ask('reject')">Reject Return</button></div>
+        </div>
+      }
+      @if(order.status==='ReturnApproved'){
+        <div class="card"><h2>Receive Return</h2><p>Only confirm after the goods are physically received and inspected.</p>
+          <p><label><input type="checkbox" [(ngModel)]="restockable" [disabled]="busy"> All items received and restockable</label></p>
+          @if(order.paymentMethod==='COD'){<p><label><input type="checkbox" [(ngModel)]="cashRefunded" [disabled]="busy"> Full cash refund actually completed</label></p>}
+          <button class="cancel-btn" [disabled]="busy||!allowed('receive')" (click)="ask('receive')">Confirm Receipt</button>
+        </div>
+      }
+      @if(order.status==='Returning'||order.status==='Cancelling'){<div class="card"><h2>Processing</h2><p>Backend recovery may still be completing this operation. The displayed payment status is authoritative.</p><button class="cancel-btn" [disabled]="busy" (click)="load()">Refresh status</button></div>}
     </div>
-
-  } @else {
-    <p class="loading">Order not found.</p>
-  }
-  @if (cancelItemTarget && order) {
-    <app-cancel-order-dialog
-      [orderId]="order.id!"
-      [productName]="cancelItemTarget.product.name"
-      (confirmed)="confirmCancelItem($event)"
-      (closed)="cancelItemTarget = null"
-    />
-  }
-
-  @if (showCancelDialog && order) {
-    <app-cancel-order-dialog
-      [orderId]="order.id!"
-      (confirmed)="confirmCancel($event)"
-      (closed)="showCancelDialog = false"
-    />
+    <div class="card"><h2>Items ({{order.items?.length??0}})</h2>
+      @for(item of order.items??[];track item.productId){
+        <div class="order-item-block"><div class="order-item-row"><img [src]="item.imageUrl||placeholder" [alt]="item.productName" loading="lazy" (error)="handleImageError($event)">
+          <div class="item-info"><p class="item-name">{{item.productName}}</p><p class="item-meta">Qty: {{item.quantity}} · {{item.unitPrice|currency:'INR':'symbol':'1.2-2'}} each</p></div><div class="item-side"><p class="item-price">{{item.totalPrice|currency:'INR':'symbol':'1.2-2'}}</p></div>
+        </div></div>
+      }@empty{<p>No items returned by the order API.</p>}
+    </div>
   }
 </div>
+@if(target){<app-confirmation-dialog title="Confirm order action" [message]="confirmationMessage" (confirmed)="confirm()" (cancelled)="target=null"/>}

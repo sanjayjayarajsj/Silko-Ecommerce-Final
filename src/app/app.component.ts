@@ -3,12 +3,15 @@ import { AsyncPipe } from '@angular/common';
 import { ActivatedRoute, NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { NavbarComponent } from './shared/navbar/navbar.component';
 import { FooterComponent } from './shared/footer/footer.component';
+import { distinctUntilChanged, filter, map, startWith } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Store } from '@ngrx/store';
-import { loadCart } from './store/cart/cart.actions';
-import { loadwishlist } from './store/wishlist/wishlist.actions';
-import { loadAddresses } from './store/address/address.actions';
 import { AuthService } from './core/services/auth.service';
-import { filter, map, startWith } from 'rxjs';
+import { loadCart, clearCart } from './store/cart/cart.actions';
+import { loadwishlist, clearWishlist } from './store/wishlist/wishlist.actions';
+import { loadAddresses, clearAddresses } from './store/address/address.actions';
+import { loadProducts } from './store/products/products.actions';
+
 @Component({
   selector: 'app-root',
   standalone: true,
@@ -18,8 +21,6 @@ import { filter, map, startWith } from 'rxjs';
 })
 export class AppComponent {
   title = 'seiko';
-  private store=inject(Store);
-  private authService=inject(AuthService)
   private router = inject(Router);
   private activatedRoute = inject(ActivatedRoute);
 
@@ -37,12 +38,21 @@ export class AppComponent {
     })
   );
 
-constructor() {
-  const userId = this.authService.getUserId();
-  if (userId) {
-    this.store.dispatch(loadCart());
-    this.store.dispatch(loadwishlist());
-    this.store.dispatch(loadAddresses());
+  // Reload owned data on login or page refresh; clear only local state on logout.
+  constructor() {
+    const auth = inject(AuthService);
+    const store = inject(Store);
+    auth.isLoggedIn$.pipe(distinctUntilChanged(), takeUntilDestroyed()).subscribe(loggedIn => {
+      if (loggedIn && auth.getRole() === 'user') {
+        store.dispatch(loadCart());
+        store.dispatch(loadwishlist());
+        store.dispatch(loadAddresses());
+        store.dispatch(loadProducts());
+      } else {
+        store.dispatch(clearCart());
+        store.dispatch(clearWishlist());
+        store.dispatch(clearAddresses());
+      }
+    });
   }
-}
 }

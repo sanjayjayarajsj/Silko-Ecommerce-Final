@@ -28,6 +28,8 @@ html { scroll-behavior: smooth; }
 
   --color-accent: #0a1b30;
   --color-accent-contrast: #ffffff;
+  --color-gold: #d4af37;
+  --color-gold-hover: #b89328;
 
   /* Light blue highlight – used on dark navy / black surfaces */
   --color-ice: #a9c9e8;
