@@ -10,6 +10,10 @@ name: SILKO Frontend CI
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-and-test:
     runs-on: ubuntu-24.04
@@ -67,6 +71,16 @@ jobs:
 
       - name: Build and publish frontend image
         run: |
-          IMAGE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/silko-frontend:$GITHUB_SHA"
-          docker build --pull --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" -t "$IMAGE" .
-          docker push "$IMAGE"
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/silko-frontend"
+
+          docker build --pull \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            -t "$IMAGE:$GITHUB_SHA" .
+
+          docker push "$IMAGE:$GITHUB_SHA"
+
+          if [ "$GITHUB_REF" = "refs/heads/main" ] && [ "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA" ]; then
+            docker tag "$IMAGE:$GITHUB_SHA" "$IMAGE:stable"
+            docker push "$IMAGE:stable"
+          fi
